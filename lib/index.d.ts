@@ -1,0 +1,42 @@
+import type { Context } from "@deepseek-ai/cordis";
+import type { TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
+
+export interface WorktreeCreateResult {
+  path: string;
+  branch: string;
+  repoRoot: string;
+}
+
+export interface WorktreeRemoveResult {
+  removed: boolean;
+  branch: string | null;
+  branchDeleted: boolean;
+}
+
+export interface WorktreeServiceConfig {
+  root?: string;
+  worktreesDir?: string;
+}
+
+export class WorktreeService extends TypertRemoteService {
+  constructor(ctx: Context, config?: WorktreeServiceConfig);
+  create(name: string): Promise<WorktreeCreateResult>;
+  remove(path: string): Promise<WorktreeRemoveResult>;
+}
+
+export function normalizeWorktreeName(value: unknown): string;
+export function runGit(args: string[], cwd: string): Promise<string>;
+export function resolveRepoRoot(root: string): Promise<string>;
+export function ensureGitExclude(repoRoot: string, base: string): Promise<void>;
+export function createGitWorktree(options: {
+  root: string;
+  worktreesDir?: string;
+  name: string;
+}): Promise<WorktreeCreateResult>;
+export function removeGitWorktree(options: {
+  root: string;
+  worktreesDir?: string;
+  path: string;
+}): Promise<WorktreeRemoveResult>;
+
+export default WorktreeService;

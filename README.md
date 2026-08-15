@@ -1,0 +1,119 @@
+# dsh-plugin-worktree
+
+A dsh plugin that brings ChatGPT-style git worktree support to the dsh web UI.
+
+- **New-session hero** — a **Worktree** chip appears right after the workspace
+  selector. It lists existing worktree workspaces and can create a new git
+  worktree through its **New worktree…** action.
+- **Sidebar badge** — a worktree workspace is a normal workspace whose title
+  carries a `⑂` branch badge after the name. The sidebar **Add workspace**
+  button keeps its original folder-picking behavior.
+- **Delete dialog** — deleting a worktree workspace asks whether to also remove
+  the git worktree directory and its `dsh/<name>` branch, or keep them on disk.
+
+Worktree creation flow:
+
+1. the user types a worktree name (e.g. `feat/okta-sso`);
+2. after confirmation the plugin runs `git worktree add -b dsh/<name> <repo>/.dsh/worktrees/<name> HEAD`;
+3. the new session is created and opened with its cwd inside that worktree.
+
+After the session is created its cwd is immutable (dsh stores the session cwd
+in the session header and the workspace registry validates session attachment
+against it), so all following turns run locally inside the worktree.
+
+## Install
+
+Install host-side dependencies into the plugin checkout, then add the plugin
+to the `web` profile. `dsh plugin` forwards to pnpm and automatically appends
+the package to `dsh.profile.bundles` when it detects the package declares a
+`dsh.bundle` patch (this one does):
+
+```bash
+cd /absolute/path/to/dsh-plugin-worktree
+npm install
+
+dsh plugin --profile web add /absolute/path/to/dsh-plugin-worktree
+```
+
+Restart `dsh web`. That is all — no manual `cordis.patch.yml` edit is needed.
+You can verify the result in `~/.dsh/profiles/web/package.json`; it should
+show the dependency (as a `link:` spec) and
+`"dsh-plugin-worktree"` appended to `dsh.profile.bundles`.
+
+### Development install
+
+During development, `dsh plugin add` links the profile dependency to this
+checkout (`link:/absolute/path/to/dsh-plugin-worktree`), so edits here are
+picked up directly. After each change:
+
+- host-side changes (`lib/index.js`, `lib/worktree.js`, `cordis.patch.yml`) →
+  restart `dsh web`;
+- client-side changes (`lib/client.js`) → restart `dsh web` (or trigger the
+  client HMR refresh if it is active).
+
+You do **not** need to re-run `dsh plugin add` after every edit. Re-run
+`npm install` only when `package.json` dependencies change; re-run
+`dsh plugin --profile web install` only when the profile's dependency graph
+needs refreshing.
+
+### Stable/deployment install
+
+For a non-linked install, pack the plugin and install the tarball:
+
+```bash
+cd /absolute/path/to/dsh-plugin-worktree
+npm pack
+
+dsh plugin --profile web add /absolute/path/to/dsh-plugin-worktree/dsh-plugin-worktree-0.1.0.tgz
+```
+
+pnpm installs the tarball as a regular dependency (not a live link), so later
+local edits do not affect the installed copy.
+
+### Manual row install (alternative)
+
+If you prefer not to add the bundle, first run `npm install` in this checkout
+and install the dependency into the profile, then add an entry to
+`~/.dsh/profiles/web/cordis.patch.yml`:
+
+```yaml
+- insert:
+    - id: worktree
+      name: dsh-plugin-worktree
+      config:
+        root: !!js process.cwd()
+        worktreesDir: .dsh/worktrees
+```
+
+## Configuration
+
+The `worktree` row accepts:
+
+| field          | default            | meaning                                                       |
+| -------------- | ------------------ | ------------------------------------------------------------- |
+| `root`         | `process.cwd()`    | directory used for `git rev-parse --show-toplevel`            |
+| `worktreesDir` | `.dsh/worktrees`   | worktree root; absolute, or relative to the repository top     |
+
+Name rules: at most 64 characters, one or more `/`-separated segments made of
+letters, digits, dots, underscores, and dashes (`feat/okta-sso` works; `.` and
+`..` segments are rejected).
+
+## How it works
+
+- **Host side** — `lib/index.js` mounts `ctx.worktree`, a
+  `TypertRemoteService` with two remote methods:
+  - `worktree/create` runs `git rev-parse --show-toplevel`, then
+    `git worktree add -b dsh/<name> <worktreesDir>/<name> HEAD`, and returns
+    `{ path, branch, repoRoot }`.
+  - `worktree/remove` runs `git worktree remove --force <path>` and
+    `git branch -D dsh/<name>`, and returns `{ removed, branch, branchDeleted }`.
+- **Client side** — `lib/client.js`:
+  - shadows `conversation.hero.workspace` at priority `-1` and re-creates the
+    workspace picker with an inline **Worktree** chip and worktree menu;
+  - renders the worktree creation modal directly from that chip (the sidebar
+    and hero directory-flow slots are left untouched, so **Add workspace**
+    keeps its original folder picker);
+  - decorates the workspace snapshot store so worktree workspaces carry
+    `worktree: true` and a `⑂` badge in their display title;
+  - patches `ctx.workspaces.delete` to show the worktree/branch removal dialog
+    before deleting a worktree workspace.
