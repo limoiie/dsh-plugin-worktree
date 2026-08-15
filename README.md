@@ -2,9 +2,13 @@
 
 A dsh plugin that brings ChatGPT-style git worktree support to the dsh web UI.
 
-- **New-session hero** — a **Worktree** chip appears right after the workspace
-  selector. It lists existing worktree workspaces and can create a new git
-  worktree through its **New worktree…** action.
+- **New-session hero** — the workspace chip shows the **root workspace** name
+  when the current session is in a worktree, and the **Worktree** chip (right
+  after it) shows the current worktree name. The Worktree chip lists existing
+  worktree workspaces and can create a new git worktree through its
+  **New worktree…** action. Selecting a different worktree switches the session
+  to that worktree workspace and archives the old blank “New Session” item so
+  the sidebar shows it under the target worktree folder.
 - **Sidebar badge** — a worktree workspace is a normal workspace whose title
   carries a `⑂` branch badge after the name. The sidebar **Add workspace**
   button keeps its original folder-picking behavior.
