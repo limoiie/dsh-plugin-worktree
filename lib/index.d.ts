@@ -20,8 +20,8 @@ export interface WorktreeServiceConfig {
 
 export class WorktreeService extends TypertRemoteService {
   constructor(ctx: Context, config?: WorktreeServiceConfig);
-  create(name: string): Promise<WorktreeCreateResult>;
-  remove(path: string): Promise<WorktreeRemoveResult>;
+  create(name: string, root?: string): Promise<WorktreeCreateResult>;
+  remove(path: string, root?: string): Promise<WorktreeRemoveResult>;
 }
 
 export function normalizeWorktreeName(value: unknown): string;

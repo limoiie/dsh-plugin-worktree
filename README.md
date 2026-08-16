@@ -4,11 +4,12 @@ A dsh plugin that brings ChatGPT-style git worktree support to the dsh web UI.
 
 - **New-session hero** — the workspace chip shows the **root workspace** name
   when the current session is in a worktree, and the **Worktree** chip (right
-  after it) shows the current worktree name. The Worktree chip lists existing
-  worktree workspaces and can create a new git worktree through its
-  **New worktree…** action. Selecting a different worktree switches the session
-  to that worktree workspace and archives the old blank “New Session” item so
-  the sidebar shows it under the target worktree folder.
+  after it) shows the current worktree name. The Worktree chip lists the
+  current repository’s worktree workspaces (filtered by the selected root
+  workspace) and can create a new git worktree through its **New worktree…**
+  action. Selecting a different worktree switches the session to that worktree
+  workspace and archives the old blank “New Session” item so the sidebar shows
+  it under the target worktree folder.
 - **Sidebar badge** — a worktree workspace is a normal workspace whose title
   carries a `⑂` branch badge after the name. The sidebar **Add workspace**
   button keeps its original folder-picking behavior.
@@ -48,7 +49,24 @@ show the dependency (as a `link:` spec) and
 
 During development, `dsh plugin add` links the profile dependency to this
 checkout (`link:/absolute/path/to/dsh-plugin-worktree`), so edits here are
-picked up directly. After each change:
+picked up directly.
+
+> **Important for linked development**: because this checkout is symlinked
+> from the profile, Node resolves `@deepseek-ai/dsh-typert-protocol` (and its
+> `@deepseek-ai/cordis` peer) from this checkout’s `node_modules`, not from the
+> profile. Those packages must be the **same module instances** the dsh host
+> uses, otherwise the Typert `Remote` markers are invisible to the dsh API
+> gateway and `worktree/create` returns 404. After `npm install`, replace the
+> two real installed copies with symlinks to the dsh installation’s copies:
+>
+> ```bash
+> dsh_root="$(dirname "$(dirname "$(command -v dsh)")")"
+> rm -rf node_modules/@deepseek-ai/dsh-typert-protocol node_modules/@deepseek-ai/cordis
+> ln -s "$dsh_root/@deepseek-ai/dsh-typert-protocol" node_modules/@deepseek-ai/dsh-typert-protocol
+> ln -s "$dsh_root/@deepseek-ai/cordis" node_modules/@deepseek-ai/cordis
+> ```
+
+After each change:
 
 - host-side changes (`lib/index.js`, `lib/worktree.js`, `cordis.patch.yml`) →
   restart `dsh web`;
