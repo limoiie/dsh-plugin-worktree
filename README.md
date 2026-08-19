@@ -13,8 +13,10 @@ A dsh plugin that brings ChatGPT-style git worktree support to the dsh web UI.
 - **Sidebar badge** — a worktree workspace is a normal workspace whose title
   carries a `⑂` branch badge after the name. The sidebar **Add workspace**
   button keeps its original folder-picking behavior.
-- **Delete dialog** — deleting a worktree workspace asks whether to also remove
-  the git worktree directory and its `dsh/<name>` branch, or keep them on disk.
+- **Delete dialog** — deleting a worktree workspace always deletes the dsh
+  workspace record; a checkbox lets you also remove the git worktree directory
+  and its `dsh/<name>` branch. The dialog closes only after the workspace is
+  deleted, then a toast reports the result.
 
 Worktree creation flow:
 
