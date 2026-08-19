@@ -67,6 +67,8 @@ before(async () => {
 
   client = factory(requireStub);
   assert.ok(client.__test, "client bundle should expose __test helpers");
+  assert.equal(typeof client.apply, "function");
+  assert.deepEqual(client.inject, ["slots", "workspaces", "connection", "locale"]);
 });
 
 test("pathBasename handles separators and trailing slashes", () => {
