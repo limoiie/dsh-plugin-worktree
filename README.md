@@ -4,11 +4,21 @@
 [![npm version](https://img.shields.io/npm/v/dsh-plugin-worktree)](https://www.npmjs.com/package/dsh-plugin-worktree)
 
 A [dsh](https://github.com/deepseek-ai/deepseek-harness) plugin that brings
-Claude Code-style git worktree support to the dsh web UI.
+Claude Code-style git worktree support to the dsh web UI. Create, switch, and
+delete worktree-backed sessions without leaving the browser.
 
-- **New-session hero** — the workspace chip shows the **root workspace** name when the current session is in a worktree, and the **Worktree** chip shows the current worktree name. You can list the repository’s worktree workspaces, create a new git worktree, or switch to another worktree.
+## Features
+
+- **New-session hero** — the workspace chip shows the **root workspace** name when the current session is in a worktree, and the **Worktree** chip shows the current worktree name. You can list the repository's worktree workspaces, create a new git worktree, or switch to another worktree.
 - **Sidebar badge** — worktree workspaces are normal workspaces whose titles carry a `⑂` branch badge.
 - **Delete dialog** — deleting a worktree workspace asks whether to also remove the git worktree directory and its `dsh/<name>` branch, or keep them on disk.
+
+## Requirements
+
+- A working [dsh](https://github.com/deepseek-ai/deepseek-harness) installation
+- A `web` profile (`dsh web`)
+- `git` available on the host machine
+- Node.js 18 or newer
 
 ## Install
 
@@ -32,7 +42,7 @@ Pin a released version by replacing `#main` with a tag, for example:
 dsh plugin --profile web add github:limoiie/dsh-plugin-worktree#v0.1.0
 ```
 
-Git-hosted installs may need pnpm's `allowBuilds` approval for their
+Git-hosted installs may need pnpm's `allowBuilds` approval for the package's
 `prepare` script, as pnpm prints during installation.
 
 ### Update
@@ -55,8 +65,18 @@ dsh plugin --profile web remove dsh-plugin-worktree
 Restart `dsh web` after removing. This uninstalls the plugin and removes its
 bundle layer from the `web` profile.
 
-For local development, tarball, or manual `cordis.patch.yml` installation, see
-[Getting started](docs/getting-started.md).
+## Quick start
+
+1. Install the plugin and restart `dsh web`.
+2. Open a new session.
+3. In the workspace picker, open the **Worktree** chip.
+4. Choose **New worktree…**, enter a name such as `feat/okta-sso`, and confirm.
+5. dsh creates a git worktree at `.dsh/worktrees/<name>` on a `dsh/<name>` branch and opens a new session inside it.
+
+To switch later, start another new session and pick an existing worktree
+workspace from the **Worktree** chip or the sidebar. To remove a worktree
+workspace, use the sidebar delete flow and choose whether to also remove the
+git worktree and its branch.
 
 ## Configuration
 
@@ -70,6 +90,25 @@ The `worktree` row accepts:
 Name rules: at most 64 characters, one or more `/`-separated segments made of
 letters, digits, dots, underscores, and dashes (`feat/okta-sso` works; `.` and
 `..` segments are rejected).
+
+Users can override these values in their profile or home `cordis.patch.yml` by
+targeting `id: worktree` without editing the plugin.
+
+## How it works
+
+- The host service exposes `worktree/create`, `worktree/remove`, `worktree/removeWorktree`, and `worktree/branchExists` RPCs.
+- Creating a worktree runs `git worktree add -b dsh/<name> <repo>/.dsh/worktrees/<name> HEAD`.
+- The browser client registers the worktree path as a normal DSH workspace and opens a new session inside it.
+- Deleting a worktree workspace asks whether to remove the git worktree and/or its branch before removing the workspace registration.
+
+See [Architecture](docs/architecture.md) for implementation details.
+
+## Safety
+
+- Worktree names are validated to prevent path traversal and invalid git names.
+- Worktree paths are resolved under the configured worktrees directory; paths that escape it are rejected.
+- Branch deletion uses `git branch -d`, so git refuses to delete branches with unmerged commits; the client surfaces that as “branch kept”.
+- The configured worktrees directory is added to `.git/info/exclude` on a best-effort basis so main-checkout status stays clean.
 
 ## Related plugins
 
@@ -94,11 +133,20 @@ merge-automation plugins rather than competing with them.
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md) — install, verify, and configuration for users
-- [Development](docs/development.md) — set up a local checkout and iterate
+- [Getting started](docs/getting-started.md) — install, verify, and configure
 - [Architecture](docs/architecture.md) — how the plugin works
+- [Development](docs/development.md) — set up a local checkout and iterate
 - [Release](docs/release.md) — versioning, publishing, and store registration
 - [Contributing](CONTRIBUTING.md) — branch flow and contribution guidelines
+
+## Development
+
+```bash
+npm install
+npm test
+```
+
+See [Development](docs/development.md) for the full local setup.
 
 ## License
 
