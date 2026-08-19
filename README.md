@@ -137,5 +137,6 @@ letters, digits, dots, underscores, and dashes (`feat/okta-sso` works; `.` and
     keeps its original folder picker);
   - decorates the workspace snapshot store so worktree workspaces carry
     `worktree: true` and a `⑂` badge in their display title;
-  - patches `ctx.workspaces.delete` to show the worktree/branch removal dialog
-    before deleting a worktree workspace.
+  - patches the sidebar `WorkspaceBrowser` delete request so worktree
+    workspaces show the worktree/branch removal dialog **before** dsh's own
+    confirm modal (non-worktree deletes keep the original confirmation).
