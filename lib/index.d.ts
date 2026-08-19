@@ -20,19 +20,22 @@ export interface WorktreeServiceConfig {
 
 export class WorktreeService extends TypertRemoteService {
   constructor(ctx: Context, config?: WorktreeServiceConfig);
-  create(name: string, root?: string): Promise<WorktreeCreateResult>;
+  create(name: string, root?: string, branch?: string): Promise<WorktreeCreateResult>;
   remove(path: string, root?: string): Promise<WorktreeRemoveResult>;
   removeWorktree(path: string, root?: string): Promise<WorktreeRemoveResult>;
+  branchExists(branch: string, root?: string): Promise<boolean>;
 }
 
 export function normalizeWorktreeName(value: unknown): string;
 export function runGit(args: string[], cwd: string): Promise<string>;
 export function resolveRepoRoot(root: string): Promise<string>;
 export function ensureGitExclude(repoRoot: string, base: string): Promise<void>;
+export function branchExists(branch: string, root: string): Promise<boolean>;
 export function createGitWorktree(options: {
   root: string;
   worktreesDir?: string;
   name: string;
+  branch?: string;
 }): Promise<WorktreeCreateResult>;
 export function removeGitWorktree(options: {
   root: string;

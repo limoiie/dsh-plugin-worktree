@@ -22,8 +22,13 @@ A dsh plugin that brings ChatGPT-style git worktree support to the dsh web UI.
 Worktree creation flow:
 
 1. the user types a worktree name (e.g. `feat/okta-sso`);
-2. after confirmation the plugin runs `git worktree add -b dsh/<name> <repo>/.dsh/worktrees/<name> HEAD`;
-3. the new session is created and opened with its cwd inside that worktree.
+2. the branch input shows `dsh/feat/okta-sso` as its default placeholder; the
+   user may overwrite it with a custom branch name;
+3. if the target branch already exists, the dialog warns the user and disables
+   creation;
+4. after confirmation the plugin runs
+   `git worktree add -b <branch> <repo>/.dsh/worktrees/<name> HEAD`;
+5. the new session is created and opened with its cwd inside that worktree.
 
 After the session is created its cwd is immutable (dsh stores the session cwd
 in the session header and the workspace registry validates session attachment
@@ -126,10 +131,12 @@ letters, digits, dots, underscores, and dashes (`feat/okta-sso` works; `.` and
 ## How it works
 
 - **Host side** — `lib/index.js` mounts `ctx.worktree`, a
-  `TypertRemoteService` with three remote methods:
+  `TypertRemoteService` with four remote methods:
   - `worktree/create` runs `git rev-parse --show-toplevel`, then
-    `git worktree add -b dsh/<name> <worktreesDir>/<name> HEAD`, and returns
+    `git worktree add -b <branch> <worktreesDir>/<name> HEAD`, where `<branch>`
+    defaults to `dsh/<name>` unless a custom branch is supplied, and returns
     `{ path, branch, repoRoot }`.
+  - `worktree/branchExists` checks whether a branch already exists.
   - `worktree/remove` runs `git worktree remove --force <path>` and
     `git branch -D dsh/<name>`, and returns `{ removed, branch, branchDeleted }`.
   - `worktree/removeWorktree` runs `git worktree remove --force <path>` but
