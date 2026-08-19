@@ -36,6 +36,17 @@
     "worktree"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/limoiie/dsh-plugin-worktree.git"
+  },
+  "homepage": "https://github.com/limoiie/dsh-plugin-worktree#readme",
+  "bugs": {
+    "url": "https://github.com/limoiie/dsh-plugin-worktree/issues"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -63,5 +74,6 @@
     "@deepseek-ai/dsh-typert-protocol": "^0.1.0-rc.6",
     "@deepseek-ai/dsh-client-ui-primitives": "^0.1.0-rc.6",
     "react": "^18.2.0"
-  }
+  },
+  "packageManager": "pnpm@11.22.0+sha256.57a97e6f23a3faffc03153a4ef8c770a0552612b8640aebe39bfdd5754d0ebdc"
 }

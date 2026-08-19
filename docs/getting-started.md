@@ -24,6 +24,41 @@ You can verify the result in `~/.dsh/profiles/web/package.json`; it should
 show the dependency and `"dsh-plugin-worktree"` appended to
 `dsh.profile.bundles`.
 
+## Install from GitHub
+
+```bash
+dsh plugin --profile web add github:limoiie/dsh-plugin-worktree#main
+```
+
+To pin a release tag:
+
+```bash
+dsh plugin --profile web add github:limoiie/dsh-plugin-worktree#v0.1.0
+```
+
+Git-hosted installs may need pnpm's `allowBuilds` approval for the package's
+`prepare` script, as pnpm prints during installation.
+
+## Update
+
+```bash
+dsh plugin --profile web update dsh-plugin-worktree
+```
+
+Restart `dsh web` after updating.
+
+If you installed from GitHub, re-run the same GitHub install command to move
+to the latest commit of that branch or tag.
+
+## Remove
+
+```bash
+dsh plugin --profile web remove dsh-plugin-worktree
+```
+
+Restart `dsh web` after removing. This uninstalls the plugin and removes its
+bundle layer from the `web` profile.
+
 ## Install from a local checkout
 
 ```bash
