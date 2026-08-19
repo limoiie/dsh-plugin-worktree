@@ -126,12 +126,14 @@ letters, digits, dots, underscores, and dashes (`feat/okta-sso` works; `.` and
 ## How it works
 
 - **Host side** — `lib/index.js` mounts `ctx.worktree`, a
-  `TypertRemoteService` with two remote methods:
+  `TypertRemoteService` with three remote methods:
   - `worktree/create` runs `git rev-parse --show-toplevel`, then
     `git worktree add -b dsh/<name> <worktreesDir>/<name> HEAD`, and returns
     `{ path, branch, repoRoot }`.
   - `worktree/remove` runs `git worktree remove --force <path>` and
     `git branch -D dsh/<name>`, and returns `{ removed, branch, branchDeleted }`.
+  - `worktree/removeWorktree` runs `git worktree remove --force <path>` but
+    keeps the branch, and returns `{ removed, branch, branchDeleted: false }`.
 - **Client side** — `lib/client.js`:
   - shadows `conversation.hero.workspace` at priority `-1` and re-creates the
     workspace picker with an inline **Worktree** chip and worktree menu;
