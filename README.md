@@ -137,10 +137,13 @@ letters, digits, dots, underscores, and dashes (`feat/okta-sso` works; `.` and
     defaults to `dsh/<name>` unless a custom branch is supplied, and returns
     `{ path, branch, repoRoot }`.
   - `worktree/branchExists` checks whether a branch already exists.
-  - `worktree/remove` runs `git worktree remove --force <path>` and
-    `git branch -D dsh/<name>`, and returns `{ removed, branch, branchDeleted }`.
+  - `worktree/remove` runs `git worktree remove --force <path>`, then safely
+    deletes the branch with `git branch -d dsh/<name>`; if the branch has
+    unmerged commits, git refuses and the branch is kept. Returns
+    `{ removed, branch, branchDeleted, branchDeleteRefused }`.
   - `worktree/removeWorktree` runs `git worktree remove --force <path>` but
-    keeps the branch, and returns `{ removed, branch, branchDeleted: false }`.
+    keeps the branch, and returns
+    `{ removed, branch, branchDeleted: false, branchDeleteRefused: false }`.
 - **Client side** — `lib/client.js`:
   - shadows `conversation.hero.workspace` at priority `-1` and re-creates the
     workspace picker with an inline **Worktree** chip and worktree menu;

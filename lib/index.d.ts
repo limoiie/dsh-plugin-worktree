@@ -11,6 +11,7 @@ export interface WorktreeRemoveResult {
   removed: boolean;
   branch: string | null;
   branchDeleted: boolean;
+  branchDeleteRefused: boolean;
 }
 
 export interface WorktreeServiceConfig {
