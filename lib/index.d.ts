@@ -27,11 +27,17 @@ export class WorktreeService extends TypertRemoteService {
   branchExists(branch: string, root?: string): Promise<boolean>;
 }
 
+export const DEFAULT_WORKTREES_DIR: string;
 export function normalizeWorktreeName(value: unknown): string;
 export function runGit(args: string[], cwd: string): Promise<string>;
 export function resolveRepoRoot(root: string): Promise<string>;
+export function resolveWorktreesDir(repoRoot: string, worktreesDir?: string): string;
 export function ensureGitExclude(repoRoot: string, base: string): Promise<void>;
 export function branchExists(branch: string, root: string): Promise<boolean>;
+export function parseWorktreePorcelain(
+  porcelain: string,
+  targetPath: string,
+): { registered: boolean; branch: string | null };
 export function createGitWorktree(options: {
   root: string;
   worktreesDir?: string;
