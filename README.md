@@ -155,3 +155,9 @@ letters, digits, dots, underscores, and dashes (`feat/okta-sso` works; `.` and
   - patches the sidebar `WorkspaceBrowser` delete request so worktree
     workspaces show the worktree/branch removal dialog **before** dsh's own
     confirm modal (non-worktree deletes keep the original confirmation).
+
+## Icon attribution
+
+The worktree icon used in the hero Worktree chip and worktree menu is the
+original [Microsoft vscode-codicons](https://github.com/microsoft/vscode-codicons)
+worktree icon, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
