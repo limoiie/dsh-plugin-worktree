@@ -6,6 +6,8 @@ This guide is for **users** who want to install and configure
 ## Prerequisites
 
 - A working [dsh](https://github.com/deepseek-ai/deepseek-harness) installation
+  running a `0.2` core (`0.2.1-rc.5` or `0.2.2-rc.5`; the desktop app currently
+  ships `0.2.2-rc.5`)
 - `git` available on the host running `dsh web`
 
 ## Install from npm
@@ -33,7 +35,7 @@ dsh plugin --profile web add github:limoiie/dsh-plugin-worktree#main
 To pin a release tag:
 
 ```bash
-dsh plugin --profile web add github:limoiie/dsh-plugin-worktree#v0.1.0
+dsh plugin --profile web add github:limoiie/dsh-plugin-worktree#v0.2.0
 ```
 
 Git-hosted installs may need pnpm's `allowBuilds` approval for the package's
@@ -78,7 +80,7 @@ setup.
 cd /absolute/path/to/dsh-plugin-worktree
 npm pack
 
-dsh plugin --profile web add /absolute/path/to/dsh-plugin-worktree/dsh-plugin-worktree-0.1.0.tgz
+dsh plugin --profile web add /absolute/path/to/dsh-plugin-worktree/dsh-plugin-worktree-0.2.0.tgz
 ```
 
 pnpm installs the tarball as a regular dependency (not a live link), so later
@@ -92,7 +94,7 @@ and install the dependency into the profile, then add an entry to
 
 ```yaml
 - insert:
-    - id: worktree
+    - id: dsh-plugin-worktree
       name: dsh-plugin-worktree
       config:
         root: !!js process.cwd()
@@ -114,11 +116,44 @@ The `worktree` row accepts:
 
 | field          | default            | meaning                                                       |
 | -------------- | ------------------ | ------------------------------------------------------------- |
-| `root`         | `process.cwd()`    | directory used for `git rev-parse --show-toplevel`            |
+| `root`         | `process.cwd()`    | directory used to locate the git repository            |
 | `worktreesDir` | `.dsh/worktrees`   | worktree root; absolute, or relative to the repository top     |
+| `initCommand`  | unset              | optional shell command run once in each newly created worktree before `worktree/create` returns |
 
 Users can override these values in their profile or home `cordis.patch.yml` by
-targeting `id: worktree` without editing the plugin.
+targeting `id: dsh-plugin-worktree` without editing the plugin.
+
+### Initialization hook
+
+`initCommand` runs synchronously through a login shell (`bash -lc <command>`)
+after `git worktree add` and before the new session opens. Its working
+directory is the new checkout, and it is invoked once with:
+
+| variable | value |
+| --- | --- |
+| `DSH_WORKTREE_PATH` | absolute path of the new checkout (also its cwd) |
+| `DSH_WORKTREE_NAME` | normalized worktree name from the dialog |
+| `DSH_WORKTREE_BRANCH` | final branch name |
+| `DSH_REPO_ROOT` | main working tree of the repository |
+| `DSH_SOURCE_ROOT` | selected checkout whose `HEAD` seeded the branch (equals `DSH_REPO_ROOT` when creating from the main checkout) |
+
+For example, to run a repository-local setup script from the main checkout:
+
+```yaml
+- id: dsh-plugin-worktree
+  name: dsh-plugin-worktree
+  config:
+    initCommand: |
+      if [ -f "$DSH_REPO_ROOT/scripts/worktree_init.sh" ]; then
+        bash "$DSH_REPO_ROOT/scripts/worktree_init.sh" "$DSH_WORKTREE_PATH" "$DSH_REPO_ROOT"
+      fi
+```
+
+A non-zero exit, signal, or the 30-minute timeout rejects `worktree/create`
+with the status and the tail of stdout/stderr, so no session opens in the
+worktree. The checkout and branch remain on disk for inspection. The hook
+requires `bash` and only covers this plugin's `worktree/create` flow — not
+built-in agent worktrees or external `git worktree add` checkouts.
 
 ## Worktree name rules
 

@@ -1,7 +1,15 @@
 # dsh-plugin-worktree bundle patch: adds the worktree service as one entry.
-# Users can override `root` (git lookup directory) and `worktreesDir`
-# (absolute, or relative to the repository top-level) by targeting `id: worktree`
-# in their profile or home cordis.patch.yml.
+#
+# The row id is namespaced after the package because `worktree` is already
+# taken by `@deepseek-ai/dsh-experimental-worktree`, which the desktop profile
+# bundles via dsh-experimental-tool-worktree. Two rows sharing one id replace
+# each other (the later insert wins), so a shared id would silently disable the
+# agent's create_worktree tool.
+#
+# Users can override `root` (git lookup directory), `worktreesDir` (absolute,
+# or relative to the repository top-level), and `initCommand` (optional shell
+# command run in each newly created worktree) by targeting
+# `id: dsh-plugin-worktree` in their profile or home cordis.patch.yml.
 - insert:
-    - id: worktree
+    - id: dsh-plugin-worktree
       name: dsh-plugin-worktree

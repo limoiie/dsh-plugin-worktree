@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join, relative } from "node:path";
 import test from "node:test";
 
 import {
   branchExists,
   createGitWorktree,
   ensureGitExclude,
+  listGitWorktrees,
   normalizeWorktreeName,
+  parseWorktreeList,
   parseWorktreePorcelain,
   removeGitWorktree,
+  resolveMainRepoRoot,
   resolveRepoRoot,
   resolveWorktreesDir,
   runGit,
@@ -73,6 +76,19 @@ test("resolveRepoRoot rejects directories outside a repository", async (t) => {
   await assert.rejects(() => resolveRepoRoot(dir), /git .* failed/);
 });
 
+test("resolveMainRepoRoot returns the main working tree from a linked worktree", async (t) => {
+  const repo = await makeTempRepo(t);
+  const linked = await createGitWorktree({ root: repo, name: "feat/main-root" });
+
+  assert.equal(await resolveMainRepoRoot(repo), repo);
+  assert.equal(await resolveMainRepoRoot(linked.path), repo);
+});
+
+test("resolveMainRepoRoot rejects directories outside a repository", async (t) => {
+  const dir = await makeTempDir(t);
+  await assert.rejects(() => resolveMainRepoRoot(dir), /git .* failed/);
+});
+
 test("resolveWorktreesDir resolves relative and absolute paths", async (t) => {
   const repo = await makeTempRepo(t);
   assert.equal(resolveWorktreesDir(repo, undefined), join(repo, ".dsh/worktrees"));
@@ -111,6 +127,61 @@ test("branchExists detects existing and missing branches", async (t) => {
   assert.equal(await branchExists(null, repo), false);
 });
 
+test("parseWorktreeList parses every worktree and its flags", () => {
+  const porcelain = [
+    "worktree /repo",
+    "HEAD abc123",
+    "branch refs/heads/main",
+    "",
+    "worktree /repo/.dsh/worktrees/feat/x",
+    "HEAD def456",
+    "branch refs/heads/dsh/feat/x",
+    "",
+    "worktree /repo/detached",
+    "HEAD 012345",
+    "detached",
+    "locked maintenance",
+    "",
+    "worktree /repo/gone",
+    "HEAD abc999",
+    "detached",
+    "prunable gitdir file points to non-existent location",
+    "",
+    "worktree /bare-repo",
+    "HEAD abc000",
+    "bare",
+    "",
+  ].join("\n");
+
+  const entries = parseWorktreeList(porcelain);
+
+  assert.equal(entries.length, 5);
+  assert.deepEqual(entries[0], {
+    path: "/repo",
+    head: "abc123",
+    branch: "main",
+    detached: false,
+    bare: false,
+    locked: null,
+    prunable: null,
+  });
+  assert.equal(entries[1].branch, "dsh/feat/x");
+  assert.equal(entries[2].detached, true);
+  assert.equal(entries[2].locked, "maintenance");
+  assert.equal(entries[3].prunable, "gitdir file points to non-existent location");
+  assert.equal(entries[4].bare, true);
+});
+
+test("parseWorktreeList tolerates CRLF porcelain output", () => {
+  const entries = parseWorktreeList(
+    "worktree /repo\r\nHEAD abc123\r\nbranch refs/heads/main\r\n\r\n",
+  );
+
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].path, "/repo");
+  assert.equal(entries[0].branch, "main");
+});
+
 test("parseWorktreePorcelain parses registered worktree branches", () => {
   const porcelain = [
     "worktree /repo/main",
@@ -137,6 +208,80 @@ test("parseWorktreePorcelain parses registered worktree branches", () => {
   });
 });
 
+test("listGitWorktrees reports the main checkout and managed worktrees", async (t) => {
+  const repo = await makeTempRepo(t);
+  const created = await createGitWorktree({ root: repo, name: "feat/listed" });
+
+  const result = await listGitWorktrees({ root: repo });
+
+  assert.equal(result.repoRoot, repo);
+  assert.equal(result.worktrees.length, 2);
+  assert.deepEqual(result.worktrees[0], {
+    path: repo,
+    branch: "main",
+    main: true,
+    managed: false,
+    prunable: false,
+    name: "main",
+  });
+  assert.deepEqual(result.worktrees[1], {
+    path: created.path,
+    branch: "dsh/feat/listed",
+    main: false,
+    managed: true,
+    prunable: false,
+    name: "feat/listed",
+  });
+});
+
+test("listGitWorktrees includes checkouts outside the managed directory", async (t) => {
+  const repo = await makeTempRepo(t);
+  const outside = join(dirname(repo), `${basename(repo)}-outside-checkout`);
+  t.after(() => import("node:fs/promises").then((fs) =>
+    fs.rm(outside, { recursive: true, force: true })
+  ));
+  await runGit(["worktree", "add", "-b", "agent/checkout", outside, "HEAD"], repo);
+
+  const result = await listGitWorktrees({ root: repo });
+  const entry = result.worktrees.find((worktree) => worktree.path === outside);
+
+  assert.ok(entry, "an external worktree should be listed");
+  assert.equal(entry.managed, false);
+  assert.equal(entry.name, "agent/checkout");
+  assert.equal(entry.main, false);
+});
+
+test("listGitWorktrees resolves the repository root from inside a linked worktree", async (t) => {
+  const repo = await makeTempRepo(t);
+  const created = await createGitWorktree({ root: repo, name: "feat/nested" });
+
+  const result = await listGitWorktrees({ root: created.path });
+
+  assert.equal(result.repoRoot, repo);
+  assert.deepEqual(result.worktrees.map((worktree) => worktree.path), [repo, created.path]);
+});
+
+test("listGitWorktrees respects a custom worktrees directory", async (t) => {
+  const repo = await makeTempRepo(t);
+  const created = await createGitWorktree({
+    root: repo,
+    worktreesDir: "custom/worktrees",
+    name: "experiment",
+  });
+
+  const result = await listGitWorktrees({ root: repo, worktreesDir: "custom/worktrees" });
+  const entry = result.worktrees.find((worktree) => worktree.path === created.path);
+
+  assert.ok(entry);
+  assert.equal(entry.managed, true);
+  assert.equal(entry.name, "experiment");
+});
+
+test("listGitWorktrees rejects directories outside a repository", async (t) => {
+  const dir = await makeTempDir(t);
+  await assert.rejects(() => listGitWorktrees({ root: dir }), /git .* failed/);
+});
+
 test("createGitWorktree creates a worktree with a dsh branch", async (t) => {
   const repo = await makeTempRepo(t);
   const result = await createGitWorktree({ root: repo, name: "feat/okta-sso" });
@@ -161,6 +306,57 @@ test("createGitWorktree supports a custom worktreesDir and branch", async (t) =>
   assert.equal(result.path, join(repo, "custom/worktrees/experiment"));
   assert.equal(result.branch, "custom/exp");
   assert.equal(await branchExists("custom/exp", repo), true);
+});
+
+test("createGitWorktree from a worktree creates a flat sibling based on its HEAD", async (t) => {
+  const repo = await makeTempRepo(t);
+  const parent = await createGitWorktree({ root: repo, name: "feat/parent" });
+
+  // Give the parent worktree a commit that main does not have; the child must
+  // branch from this commit, not from main's HEAD.
+  await writeFile(join(parent.path, "parent.txt"), "parent\n", "utf8");
+  await runGit(["add", "parent.txt"], parent.path);
+  await runGit(["commit", "-m", "parent commit"], parent.path);
+  const parentHead = await runGit(["rev-parse", "HEAD"], parent.path);
+  assert.notEqual(parentHead, await runGit(["rev-parse", "HEAD"], repo));
+
+  const child = await createGitWorktree({ root: parent.path, name: "feat/child" });
+
+  assert.equal(child.repoRoot, repo);
+  assert.equal(child.path, join(repo, ".dsh/worktrees/feat/child"));
+  assert.equal(relative(parent.path, child.path).startsWith(".."), true);
+  assert.equal(await runGit(["rev-parse", "HEAD"], child.path), parentHead);
+
+  const listed = await listGitWorktrees({ root: parent.path });
+  assert.deepEqual(
+    listed.worktrees.map((worktree) => worktree.path).sort(),
+    [repo, parent.path, child.path].sort(),
+  );
+  assert.equal(listed.worktrees[0].main, true);
+  assert.equal(listed.worktrees.slice(1).every((worktree) => worktree.main === false), true);
+
+  // Probing from the child still reports the root project's whole flat set.
+  const fromChild = await listGitWorktrees({ root: child.path });
+  assert.deepEqual(
+    fromChild.worktrees.map((worktree) => worktree.path).sort(),
+    [repo, parent.path, child.path].sort(),
+  );
+  assert.equal(fromChild.repoRoot, repo);
+});
+
+test("createGitWorktree from an external worktree still uses the root project pool", async (t) => {
+  const repo = await makeTempRepo(t);
+  const outside = join(dirname(repo), `${basename(repo)}-external-parent`);
+  t.after(() => import("node:fs/promises").then((fs) =>
+    fs.rm(outside, { recursive: true, force: true })
+  ));
+  await runGit(["worktree", "add", "-b", "agent/parent", outside, "HEAD"], repo);
+
+  const child = await createGitWorktree({ root: outside, name: "feat/from-external" });
+
+  assert.equal(child.repoRoot, repo);
+  assert.equal(child.path, join(repo, ".dsh/worktrees/feat/from-external"));
+  assert.equal(relative(outside, child.path).startsWith(".."), true);
 });
 
 test("createGitWorktree rejects an existing branch", async (t) => {
@@ -233,6 +429,23 @@ test("removeGitWorktree keeps unmerged branches and reports refusal", async (t) 
   assert.equal(result.branchDeleted, false);
   assert.equal(result.branchDeleteRefused, true);
   assert.equal(await branchExists("dsh/feat/unmerged", repo), true);
+});
+
+test("removeGitWorktree accepts a linked worktree as the lookup root", async (t) => {
+  const repo = await makeTempRepo(t);
+  const parent = await createGitWorktree({ root: repo, name: "feat/remove-parent" });
+  const child = await createGitWorktree({ root: parent.path, name: "feat/remove-child" });
+
+  const result = await removeGitWorktree({
+    root: parent.path,
+    path: child.path,
+    deleteBranch: true,
+  });
+
+  assert.equal(result.removed, true);
+  assert.equal(result.branch, "dsh/feat/remove-child");
+  assert.equal(result.branchDeleted, true);
+  await assert.rejects(() => stat(child.path), /ENOENT/);
 });
 
 test("removeGitWorktree rejects paths outside the worktrees directory", async (t) => {
