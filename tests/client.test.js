@@ -837,6 +837,7 @@ function makeClientContext(overrides = {}) {
   const registrations = [];
   const calls = [];
   const dictionaries = [];
+  const shortcuts = [];
 
   const workspaces = {
     list: {
@@ -893,9 +894,15 @@ function makeClientContext(overrides = {}) {
         return () => {};
       },
     },
+    shortcuts: {
+      register(command) {
+        shortcuts.push(command);
+        return () => {};
+      },
+    },
   };
 
-  return { ctx, effects, injectedKeys, registrations, calls, dictionaries, workspaces };
+  return { ctx, effects, injectedKeys, registrations, calls, dictionaries, shortcuts, workspaces };
 }
 
 test("apply registers the hero picker against dsh 0.2 slot options", () => {
@@ -939,6 +946,20 @@ test("apply registers the hero picker against dsh 0.2 slot options", () => {
     Object.keys(dictionaries[0].dicts.zh).sort(),
     Object.keys(dictionaries[0].dicts.en).sort(),
   );
+});
+
+test("apply binds a live Backquote chord to the terminal panel on desktop", () => {
+  const { ctx, shortcuts } = makeClientContext();
+
+  client.apply(ctx);
+
+  const shortcut = shortcuts.find((command) => command.id === "worktree.terminals.toggle");
+  assert.ok(shortcut, "the terminal panel toggle registers a shortcut");
+  // macOS reserves Command+Backquote for cycling windows and reports
+  // Command+Option+Backquote as Dead, so use the non-dead Control+Shift chord.
+  assert.deepEqual(shortcut.defaults["desktop:macos"], { code: "Backquote", modifiers: ["control", "shift"] });
+  assert.deepEqual(shortcut.defaults["desktop:windows"], { code: "Backquote", modifiers: ["primary", "shift"] });
+  assert.deepEqual(shortcut.defaults["desktop:linux"], { code: "Backquote", modifiers: ["primary", "shift"] });
 });
 
 test("apply decorates the workspace snapshot through the 0.2 list source", () => {

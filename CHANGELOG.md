@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Worktree terminal panel. A terminal toggle in the session header (last of
-  the utilities, beside the right-sidebar toggle; `⌘+⌥+\`` on macOS (`Ctrl+Shift+\`` elsewhere)`) opens a
+  the utilities, beside the right-sidebar toggle; `` Ctrl+Shift+` ``) opens a
   bottom panel listing the terminals of every session in the current checkout
   — a worktree or the main checkout — so a program started from one session
   stays visible from its siblings. Tabs show the owning session, rename in place and close with
@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   packages.
 
 ### Changed
+
+- The macOS Desktop terminal panel shortcut is now `` Ctrl+Shift+` ``,
+  replacing `` ⌘+⌥+` ``. macOS reserves `` ⌘+` `` for cycling windows and
+  reports `` ⌘+⌥+` `` as a dead key, so neither reaches DSH.
 
 - Terminal panel lifecycle now follows the checkout: opening the panel with no
   terminals creates one in the on-screen Session; closing the last terminal

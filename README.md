@@ -14,7 +14,7 @@ delete worktree-backed sessions without leaving the browser.
 - **Optional initialization hook** — set `initCommand` to run a repository setup command (install dependencies, copy env files, ...) inside each new worktree after git creates it and before the new session opens.
 - **Native sidebar display** — worktree workspaces are normal workspaces, so dsh's own sidebar shows them (nested under their repository in the workspace-tree view). The plugin does not rewrite their titles.
 - **Delete dialog** — deleting a worktree workspace asks whether to also remove the git worktree directory and its `dsh/<name>` branch, or keep them on disk.
-- **Worktree terminal panel** — a terminal panel shared by every session of one worktree. A terminal icon in the session header (just left of the right-sidebar toggle, or `⌘+⌥+\`` on macOS (`Ctrl+Shift+\`` elsewhere)`) opens a bottom panel that lists the terminals of **all** sessions in the current checkout — a worktree or the main checkout — so a dev server started from one session stays visible from its siblings. New terminals start in the worktree directory; tabs show the owning session, can be renamed in place (double-click), and close with their process. See [Worktree terminal panel](#worktree-terminal-panel).
+- **Worktree terminal panel** — a terminal panel shared by every session of one worktree. A terminal icon in the session header (just left of the right-sidebar toggle, or `` Ctrl+Shift+` `` on Desktop) opens a bottom panel that lists the terminals of **all** sessions in the current checkout — a worktree or the main checkout — so a dev server started from one session stays visible from its siblings. New terminals start in the worktree directory; tabs show the owning session, can be renamed in place (double-click), and close with their process. See [Worktree terminal panel](#worktree-terminal-panel).
 
 ## Requirements
 
@@ -185,8 +185,9 @@ or main) instead.
   in it share the same panel once both work there. Switching to a Session in
   another checkout shows that checkout's terminals.
 - **Toggle** — a terminal icon in the session header, last among the
-  utilities, right beside the right-sidebar toggle. The shortcut is
-  `⌘/Ctrl+Shift+\``. The panel's open state and height persist across reloads.
+  utilities, right beside the right-sidebar toggle. The Desktop shortcut is
+  `` Ctrl+Shift+` `` on macOS, Windows and Linux.
+  The panel's open state and height persist across reloads.
 - **Tabs** — one tab per terminal, labelled with its owning session and name.
   Double-click a tab to rename it; `×` or `Delete` closes the terminal and ends
   its process, exactly as closing the sidebar tab does. The tab leaves
