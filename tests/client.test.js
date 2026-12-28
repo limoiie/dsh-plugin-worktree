@@ -969,6 +969,35 @@ test("apply binds a live Backquote chord to the terminal panel on desktop", () =
   assert.deepEqual(shortcut.defaults["desktop:linux"], { code: "Backquote", modifiers: ["primary", "shift"] });
 });
 
+test("the terminal shortcut focuses an open panel before it closes it", () => {
+  const { ctx, shortcuts, registrations } = makeClientContext();
+  ctx.sessions = {
+    list: {
+      getSnapshot: () => ({
+        byId: { s1: { id: "s1", projectionValues: { workingDirectory: "/repo" } } },
+        current: "s1",
+      }),
+    },
+  };
+  client.apply(ctx);
+
+  const panelFace = registrations.find(({ options }) => options.name === "shell.bottom").options.inject();
+  const toggle = shortcuts.find((command) => command.id === "worktree.terminals.toggle");
+  const open = () => panelFace.hooks.ui.getSnapshot().open;
+  const outside = { closest: () => null };
+  const inside = { closest: (selector) => selector === '[data-worktree-terminals="open"]' ? {} : null };
+
+  assert.equal(open(), false);
+  toggle.resolve({ target: outside }).run();
+  assert.equal(open(), true, "the shortcut opens a closed panel");
+
+  toggle.resolve({ target: outside }).run();
+  assert.equal(open(), true, "an open panel takes focus instead of closing");
+
+  toggle.resolve({ target: inside }).run();
+  assert.equal(open(), false, "the shortcut closes the panel when focus is already inside");
+});
+
 test("panel shortcuts map Mod+\\, Mod+N, Mod+W and Ctrl+H/L", () => {
   const gesture = (code, modifiers = {}) => ({
     code, control: false, alt: false, shift: false, meta: false, ...modifiers,

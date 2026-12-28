@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The terminal panel shortcut now focuses an already-open panel when focus is
+  elsewhere, and closes it only when focus is already inside the panel.
+
 - The macOS Desktop terminal panel shortcut is now `` Ctrl+Shift+` ``,
   replacing `` ⌘+⌥+` ``. macOS reserves `` ⌘+` `` for cycling windows and
   reports `` ⌘+⌥+` `` as a dead key, so neither reaches DSH.

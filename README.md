@@ -187,6 +187,8 @@ or main) instead.
 - **Toggle** — a terminal icon in the session header, last among the
   utilities, right beside the right-sidebar toggle. The Desktop shortcut is
   `` Ctrl+Shift+` `` on macOS, Windows and Linux.
+  When the panel is open but focus is elsewhere, the shortcut moves focus into
+  the panel; it closes the panel only when focus is already inside it.
   The panel's open state and height persist across reloads.
 - **Panel keys** — while focus is inside the terminal panel, `` Mod+\ `` splits
   the focused pane, `` Mod+N `` opens a new terminal, `` Mod+W `` closes the
