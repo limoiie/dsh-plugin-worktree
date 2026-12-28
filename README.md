@@ -193,9 +193,11 @@ or main) instead.
   immediately and stays hidden while the Host roster catches up. Exited shells
   stay with their exit code until closed.
 - **Empty panel** — with no terminals left in the checkout, the panel shows
-  “No terminals in this worktree yet.” directly, with the new-terminal, shell
-  and close controls above it; closing a split pane's last tab merges that
-  pane without flashing its add button.
+  “No terminals in this worktree yet.” inside the dock surface, keeping the
+  same-height tab strip as when tabs exist: the add-terminal control sits at
+  the strip's left end (where tabs would start), with the new-with-shell, shell
+  and close controls at the right. Closing a split pane's last tab merges that
+  pane without flashing an empty pane first.
 - **New terminal** — `+` starts a shell in the checkout the on-screen Session
   currently works in — the same live working directory DSH uses for its own
   terminal creation — owned by that session, and the new terminal is scoped

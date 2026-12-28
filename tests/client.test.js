@@ -286,7 +286,7 @@ test("terminalTitleOf prefers a renamed title and falls back to the shell", () =
   assert.equal(terminalTitleOf(undefined, "zsh"), "zsh");
 });
 
-test("the terminal panel renders its empty state directly when the checkout has no terminals", () => {
+test("the terminal panel keeps the dock tab strip when the checkout has no terminals", () => {
   const { WorktreeTerminalPanel } = client.__test;
   const sessionState = {
     byId: {
@@ -329,17 +329,17 @@ test("the terminal panel renders its empty state directly when the checkout has 
     return undefined;
   };
 
-  assert.ok(
+  const surface = find(
+    element,
+    (node) => typeof node.args?.[0] === "function"
+      && node.args?.[1]?.labels?.emptyPane === "worktree.panel.empty",
+  );
+  assert.ok(surface, "the empty checkout renders the dock surface, not a replacement toolbar");
+  assert.equal(typeof surface.args[1].canAddTab, "function", "the strip's lead add control stays available");
+  assert.equal(
     find(element, (node) => node.args?.[1]?.["data-worktree-terminal-empty"] !== undefined),
-    "the empty state replaces the docking surface",
-  );
-  assert.ok(
-    find(element, (node) => node.args?.[1]?.children === "worktree.panel.empty"),
-    "the empty message is shown directly",
-  );
-  assert.ok(
-    find(element, (node) => node.args?.[1]?.["data-worktree-terminal-new"] !== undefined),
-    "creating a terminal remains reachable from the empty state",
+    undefined,
+    "no separate empty toolbar is rendered",
   );
 });
 

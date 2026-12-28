@@ -58,8 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Closing the last terminal in a split no longer flashes an empty pane with a
   new-terminal button before the pane disappears. Tab closes and the dockkit
-  settle pass now commit together, and a checkout with no terminals renders
-  the panel's own "No terminals in this worktree yet." state directly.
+  settle pass now commit together. A checkout with no terminals keeps the
+  dock surface's empty root pane, so its tab strip has the same height and
+  the add-terminal control stays at the left end; the empty body shows "No
+  terminals in this worktree yet.".
 
 - The worktree terminal panel now scopes Sessions by their live working
   directory (`projectionValues.workingDirectory`) instead of Workspace

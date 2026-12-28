@@ -261,12 +261,15 @@ without touching the host:
   last tab left, and a chip close closes the terminal through the roster path.
   Closing tabs and the settle pass run in one dockkit commit, so a pane emptied
   by the close never renders its empty-pane strip and add button before it
-  merges. With no terminals left in the checkout, the panel renders its own
-  empty state (message plus the new-terminal/shell/close controls) instead of
-  an empty docking surface. A terminal the panel asked to close is hidden at
-  once and filtered out until the Session roster drops it, so a stale roster
-  frame cannot recreate the disposed terminal view (which would render the
-  pane's `missingTerminal` fallback with its full-width New terminal button).
+  merges. With no terminals left in the checkout, the panel keeps the dock
+  surface's empty root pane: its `emptyPane` label is the panel's empty
+  message, and its tab strip stays the same height with the add-terminal
+  control at the left end where tabs would start (the embedder's new-terminal,
+  shell and close controls remain at the right). A terminal the panel asked to
+  close is hidden at once and filtered out until the Session roster drops it,
+  so a stale roster frame cannot recreate the disposed terminal view (which
+  would render the pane's `missingTerminal` fallback with its full-width New
+  terminal button).
   Layout is not persisted: terminals are Host-owned and reopen from the roster.
 - **Seats** — the panel occupies the root-scoped `shell.bottom` seat (free in
   the default profile), so it stays mounted across session switches; the
