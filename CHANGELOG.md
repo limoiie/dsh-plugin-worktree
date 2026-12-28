@@ -50,6 +50,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Closing a terminal tab now removes it from the panel immediately and keeps it
+  hidden until the Host roster drops it. Previously the still-current roster
+  recreated the disposed terminal view, whose `missingTerminal` fallback
+  rendered a full-width "New terminal" button at the bottom of the pane until
+  the roster caught up.
+
+- Closing the last terminal in a split no longer flashes an empty pane with a
+  new-terminal button before the pane disappears. Tab closes and the dockkit
+  settle pass now commit together, and a checkout with no terminals renders
+  the panel's own "No terminals in this worktree yet." state directly.
+
+- The worktree terminal panel now scopes Sessions by their live working
+  directory (`projectionValues.workingDirectory`) instead of Workspace
+  membership or original header `cwd`. Since DSH `0.4` a Session keeps its
+  Workspace when `enter_worktree` / `exit_worktree` moves its directory, so
+  those Sessions appeared under the old checkout's panel even though `+`
+  started the terminal in the new directory (and the reverse after leaving a
+  worktree). A directory with no registered Workspace (such as an
+  agent-created worktree) is grouped by path, so sibling Sessions in it share
+  one panel.
+- The terminal panel now groups each terminal by its own launch directory
+  (`WebTerminalInfo.cwd`), not by where its owning Session currently works.
+  DSH keeps a terminal's process directory when the Session later moves, so a
+  shell started in a worktree now stays in that worktree's panel after
+  `exit_worktree` (and a main-checkout shell stays with the main checkout
+  after `enter_worktree`). The panel keeps watching the Sessions that own such
+  terminals and remembers them across page reloads.
+
 - The hero workspace dropdown opened at the bottom-right of the Worktree chip
   instead of below the Workspace chip on dsh `0.2.2-rc.5`. `Menu` dropped
   `getAnchorRect` in 0.2.2 and now positions its portaled list with CSS anchor

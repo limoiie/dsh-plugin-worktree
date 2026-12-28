@@ -46,6 +46,9 @@ before(async () => {
           isValidElement: () => false,
           useCallback: (fn) => fn,
           useEffect() {},
+          useId: () => "panel-id",
+          useLayoutEffect() {},
+          useMemo: (fn) => fn(),
           useRef: (initial) => ({ current: initial }),
           useState: (initial) => [initial, () => {}],
         };
@@ -164,6 +167,49 @@ test("worktreeKeyOf keys a Session by its workspace, its recorded path, or its w
   assert.equal(worktreeKeyOf("s-1", undefined, undefined), null);
 });
 
+test("worktreeKeyOf follows the Session's live working directory across a worktree move", () => {
+  const { worktreeKeyOf, scopeSessionIds } = client.__test;
+  const movedWorkspaces = {
+    items: [
+      { workspaceId: "root", title: "Repo", path: "/repo", worktree: false, sessionIds: ["s-moved", "s-sibling", "s-agent", "s-agent-sibling"] },
+      { workspaceId: "wt-a", path: "/repo/.dsh/worktrees/feat-a", worktree: true, worktreeName: "feat-a", sessionIds: ["s-exited"] },
+    ],
+  };
+  const movedSessions = {
+    byId: {
+      // Accounted to the main workspace, but the live directory is the worktree.
+      "s-moved": { id: "s-moved", cwd: "/repo", displayTitle: "Moved", projectionValues: { workingDirectory: "/repo/.dsh/worktrees/feat-a" } },
+      "s-sibling": { id: "s-sibling", cwd: "/repo", displayTitle: "Sibling", projectionValues: { workingDirectory: "/repo/.dsh/worktrees/feat-a/" } },
+      // An agent-created worktree has no Workspace; its path is the scope.
+      "s-agent": { id: "s-agent", cwd: "/repo", displayTitle: "Agent", projectionValues: { workingDirectory: "/repo/.agents/worktrees/agent-1" } },
+      "s-agent-sibling": { id: "s-agent-sibling", cwd: "/repo", displayTitle: "Agent sibling", projectionValues: { workingDirectory: "/repo/.agents/worktrees/agent-1/" } },
+      // Still accounted to the worktree workspace, but the live directory left it.
+      "s-exited": { id: "s-exited", cwd: "/repo/.dsh/worktrees/feat-a", displayTitle: "Exited", projectionValues: { workingDirectory: "/repo" } },
+      // A null projection falls back to the older workspace-membership rule.
+      "s-null": { id: "s-null", cwd: "/repo", displayTitle: "Null", projectionValues: { workingDirectory: null } },
+    },
+  };
+
+  assert.deepEqual(worktreeKeyOf("s-moved", movedSessions, movedWorkspaces), {
+    key: "workspace:wt-a", label: "feat-a", path: "/repo/.dsh/worktrees/feat-a",
+  });
+  assert.equal(worktreeKeyOf("s-sibling", movedSessions, movedWorkspaces)?.key, "workspace:wt-a");
+  assert.deepEqual(scopeSessionIds(worktreeKeyOf("s-moved", movedSessions, movedWorkspaces), movedSessions, movedWorkspaces), [
+    "s-moved", "s-sibling",
+  ]);
+  assert.deepEqual(worktreeKeyOf("s-agent", movedSessions, movedWorkspaces), {
+    key: "path:/repo/.agents/worktrees/agent-1", label: "agent-1", path: "/repo/.agents/worktrees/agent-1",
+  });
+  assert.equal(worktreeKeyOf("s-agent-sibling", movedSessions, movedWorkspaces)?.key, "path:/repo/.agents/worktrees/agent-1");
+  assert.deepEqual(scopeSessionIds(worktreeKeyOf("s-agent", movedSessions, movedWorkspaces), movedSessions, movedWorkspaces), [
+    "s-agent", "s-agent-sibling",
+  ]);
+  assert.deepEqual(worktreeKeyOf("s-exited", movedSessions, movedWorkspaces), {
+    key: "workspace:root", label: "Repo", path: "/repo",
+  });
+  assert.equal(worktreeKeyOf("s-exited", movedSessions, movedWorkspaces)?.key, worktreeKeyOf("s-null", movedSessions, movedWorkspaces)?.key);
+});
+
 test("scopeSessionIds lists every Session of the worktree, sorted by list order", () => {
   const { scopeSessionIds, worktreeKeyOf } = client.__test;
   const scope = worktreeKeyOf("s-1", sessions, workspaces);
@@ -240,6 +286,63 @@ test("terminalTitleOf prefers a renamed title and falls back to the shell", () =
   assert.equal(terminalTitleOf(undefined, "zsh"), "zsh");
 });
 
+test("the terminal panel renders its empty state directly when the checkout has no terminals", () => {
+  const { WorktreeTerminalPanel } = client.__test;
+  const sessionState = {
+    byId: {
+      "s-1": {
+        id: "s-1", cwd: "/repo", displayTitle: "Feature", retainedBy: { mainView: 1 },
+        projectionValues: { workingDirectory: "/repo/.dsh/worktrees/feat-a" },
+      },
+    },
+  };
+  const workspaceState = {
+    items: [{ workspaceId: "wt-a", path: "/repo/.dsh/worktrees/feat-a", worktree: true, worktreeName: "feat-a", sessionIds: ["s-1"] }],
+  };
+  const element = WorktreeTerminalPanel({
+    useSessions: (select) => select(sessionState),
+    useTheme: (select) => select({}),
+    useUi: (select) => select({ open: true, height: 35, active: {} }),
+    useTabs: (select) => select({ entries: [] }),
+    useWorkspaces: (select) => select(workspaceState),
+    useLayout: (select) => select({ state: { tabs: {}, nodes: {} }, canSplit: true }),
+    t: (key) => `worktree.${key}`,
+    view: () => { throw new Error("an empty panel must not request a terminal view"); },
+    launchShells: () => new Promise(() => {}),
+    selectShell() {},
+    rename() {},
+    dock: { focusTab() {}, focusPane() {}, closeTab() {}, duplicateTab() {}, placeTab() {}, dropTab() {}, resizeSplit() {} },
+    actions: {
+      toggle() {}, setHeight() {}, setScope() {}, createTerminal() {}, closeTerminal() {},
+      settle() {}, splitPane() {}, touchPane() {},
+    },
+  });
+  const find = (value, predicate, seen = new Set()) => {
+    if (value === null || typeof value !== "object" || seen.has(value)) return undefined;
+    seen.add(value);
+    if (value.kind === "jsx" && predicate(value)) return value;
+    for (const child of Array.isArray(value) ? value : Object.values(value)) {
+      if (typeof child === "symbol" || typeof child === "function") continue;
+      const found = find(child, predicate, seen);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+
+  assert.ok(
+    find(element, (node) => node.args?.[1]?.["data-worktree-terminal-empty"] !== undefined),
+    "the empty state replaces the docking surface",
+  );
+  assert.ok(
+    find(element, (node) => node.args?.[1]?.children === "worktree.panel.empty"),
+    "the empty message is shown directly",
+  );
+  assert.ok(
+    find(element, (node) => node.args?.[1]?.["data-worktree-terminal-new"] !== undefined),
+    "creating a terminal remains reachable from the empty state",
+  );
+});
+
 test("the panel controller scopes rosters, keeps own tabs and toggles persisted state", () => {
   const { createTerminalPanelController } = client.__test;
   const store = new Map();
@@ -314,15 +417,110 @@ test("the panel controller scopes rosters, keeps own tabs and toggles persisted 
   controller.createTerminal("s-2", undefined, "pane2");
   assert.deepEqual(dock.ops.at(-1), ["open", controller.tabs.getSnapshot().entries.at(-1).rosterKey, "pane2"]);
   controller.closeTerminal({ rosterKey: "s-1::t-s-1", sessionId: "s-1", key: "panel:wt:t-s-1", contentId: "wt:t-s-1", id: "t-s-1" });
-  assert.ok(!dock.ops.some((op) => op[0] === "close"), "the tab waits for the Host to confirm the close");
+  assert.deepEqual(dock.ops.at(-1), ["close", "s-1::t-s-1"], "a closed terminal leaves the panel immediately");
+  assert.ok(
+    !controller.tabs.getSnapshot().entries.some((entry) => entry.id === "t-s-1"),
+    "the closing tab stays hidden while the Host roster still lists it",
+  );
   rosterListeners.get("s-1")([]); // the Host's roster frame without the closed terminal
-  assert.deepEqual(dock.ops.at(-1), ["close", "s-1::t-s-1"], "a closed terminal leaves the docking tree");
+  assert.ok(!controller.tabs.getSnapshot().entries.some((entry) => entry.id === "t-s-1"));
 
   assert.equal(controller.runningCount(), 3, "a terminal the panel is creating counts until its state is known");
   controller.setScope([]);
   assert.equal(watched.length, 0);
   assert.equal(controller.runningCount(), 0);
   assert.deepEqual(controller.tabs.getSnapshot().entries, []);
+  controller.dispose();
+  delete globalThis.localStorage;
+});
+
+test("the terminal panel groups terminals by their own launch directory, not the Session's current one", () => {
+  const { createTerminalPanelController, scopeWatchSessionIds, worktreeKeyOf } = client.__test;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, value),
+  };
+  const main = "/repo";
+  const checkout = "/repo/.dsh/worktrees/feat-a";
+  const workspaces = {
+    items: [
+      { workspaceId: "root", title: "Repo", path: main, worktree: false, sessionIds: ["s-main", "s-work"] },
+      { workspaceId: "wt-a", path: checkout, worktree: true, worktreeName: "feat-a", sessionIds: ["s-left"] },
+    ],
+  };
+  const sessions = {
+    byId: {
+      "s-main": { id: "s-main", cwd: main, displayTitle: "Main", projectionValues: { workingDirectory: main } },
+      "s-work": { id: "s-work", cwd: main, displayTitle: "Work", projectionValues: { workingDirectory: checkout } },
+      "s-left": { id: "s-left", cwd: checkout, displayTitle: "Left", projectionValues: { workingDirectory: main } },
+    },
+  };
+
+  const worktreeScope = worktreeKeyOf("s-work", sessions, workspaces);
+  assert.deepEqual(
+    scopeWatchSessionIds(worktreeScope, sessions, workspaces),
+    ["s-work", "s-left"],
+    "a Session working here and a Workspace member that left are both watched",
+  );
+
+  const rosters = {
+    "s-main": [{ id: "m-main", title: "main", state: "running", cwd: main }],
+    "s-work": [
+      { id: "w-here", title: "here", state: "running", cwd: checkout },
+      { id: "w-old", title: "old", state: "running", cwd: main },
+    ],
+    "s-left": [
+      { id: "l-here", title: "still", state: "running", cwd: checkout },
+      { id: "l-new", title: "new main", state: "running", cwd: main },
+    ],
+  };
+  const webTerminals = {
+    watch(sessionId, listener) {
+      listener(rosters[sessionId] ?? []);
+      return () => {};
+    },
+    view(sessionId, key, contentId, id) {
+      return {
+        id: id ?? `new-${key}`,
+        state: { subscribe: () => () => {}, getSnapshot: () => ({}) }, dispose() {},
+        rename() {}, mount() { return () => {}; },
+      };
+    },
+    close() {},
+  };
+  let streams = 0;
+  const ctx = {
+    sessions: { list: { getSnapshot: () => sessions } },
+    remote: {
+      $stream: () => {
+        streams += 1;
+        return { options: {}, dispose: async () => {}, async [Symbol.asyncIterator]() {} };
+      },
+      terminal: { retain: () => {} },
+    },
+  };
+
+  const controller = createTerminalPanelController(ctx, webTerminals);
+  controller.setScope(["s-work", "s-left"], true, checkout);
+  const ids = () => controller.tabs.getSnapshot().entries.map((entry) => entry.id);
+  assert.deepEqual(ids().sort(), ["l-here", "w-here"], "only terminals launched in the shown checkout are listed");
+  assert.equal(controller.runningCount(), 2);
+  assert.equal(streams, 2, "only those running terminals are held");
+
+  controller.createTerminal("s-work", "/bin/zsh");
+  const created = controller.tabs.getSnapshot().entries.find((entry) => entry.info === undefined);
+  assert.equal(created.cwd, checkout, "a panel-created terminal belongs to the checkout it was launched in");
+  assert.equal(controller.tabs.getSnapshot().entries.length, 3);
+
+  controller.setScope(["s-main", "s-work", "s-left"], false, main);
+  assert.deepEqual(ids().sort(), ["l-new", "m-main", "w-old"], "terminals that stayed in main belong to the main scope");
+
+  controller.setScope(["s-work", "s-left"], false, checkout);
+  assert.ok(ids().includes(created.id), "a terminal launched in the checkout returns to its scope after a switch");
+  assert.ok(ids().includes("w-here") && ids().includes("l-here"));
+  assert.ok(!ids().includes("w-old") && !ids().includes("l-new"));
+
   controller.dispose();
   delete globalThis.localStorage;
 });

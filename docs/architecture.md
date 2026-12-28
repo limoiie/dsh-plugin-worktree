@@ -222,17 +222,32 @@ controller owns every terminal per session, so a terminal is only visible from
 the session that opened it. The panel groups terminals by worktree instead,
 without touching the host:
 
-- **Scope key** — `worktreeKeyOf(sessionId)` resolves the Session's workspace:
-  a worktree Workspace (the one this plugin registers, see
+- **Scope key** — `worktreeKeyOf(sessionId)` follows the Session's live
+  working directory: DSH `0.4` projects it as
+  `projectionValues.workingDirectory`, and its terminal controller launches
+  user shells there. The directory is matched to a Workspace by path — a
+  worktree Workspace (the ones this plugin registers, see
   `decorateWorkspaceSnapshot`) is named after the worktree, a main checkout
-  after its workspace. A recorded move into the built-in forge worktree
-  outranks a workspace matched by the Session's original cwd; otherwise the
-  working directory is the key of last resort.
-- **Rosters** — while the panel is open, `createTerminalPanelController` calls
-  `ctx.webTerminals.watch(sessionId)` for every Session in the scope (one
-  shared Host stream per Session per window) and flattens the rosters into the
-  tab list (`rosterEntries`). Terminals the panel created keep their view key
-  so the model instance survives the roster's arrival.
+  after its workspace — and an unmatched directory becomes a path-keyed scope.
+  Workspace membership is deliberately not authoritative: since DSH `0.4` a
+  Session keeps its Workspace when `enter_worktree` / `exit_worktree` (or
+  another Host move) changes its directory, so membership and original
+  header cwd would leave the panel on the wrong checkout. Cores without the
+  projection keep the former membership, recorded-`sessionWorktree`, and
+  header-cwd fallback order.
+- **Rosters** — `createTerminalPanelController` calls
+  `ctx.webTerminals.watch(sessionId)` for the Sessions that can own a terminal
+  of the shown checkout (one shared Host stream per Session per window):
+  Sessions working there now, every member of the Workspace at that checkout
+  (a member that moved away still owns terminals started there), and Sessions
+  remembered in `localStorage` as having owned a terminal of that checkout after
+  a page reload. It flattens the rosters into the tab list (`rosterEntries`)
+  and keeps only entries whose terminal's own `WebTerminalInfo.cwd` matches
+  the shown checkout. That `cwd` is the terminal's launch directory and is
+  independent of the owning Session's current directory, so a terminal stays
+  in the worktree it started in after its Session enters or leaves a checkout.
+  Terminals the panel created keep their view key so the model instance
+  survives the roster's arrival.
 - **Rendering** — each tab is rendered by `ctx.webTerminals.view(...)`, the
   same React-free `TerminalView` the sidebar uses; the xterm screen is a port
   of the official sidebar body (`terminal.tsx` and its theme/cursor/IME
@@ -244,6 +259,14 @@ without touching the host:
   mirrors into the tab tree (`syncLayout`: a listed terminal gets a tab, a
   tab without its terminal goes), the planner's settle pass merges a pane its
   last tab left, and a chip close closes the terminal through the roster path.
+  Closing tabs and the settle pass run in one dockkit commit, so a pane emptied
+  by the close never renders its empty-pane strip and add button before it
+  merges. With no terminals left in the checkout, the panel renders its own
+  empty state (message plus the new-terminal/shell/close controls) instead of
+  an empty docking surface. A terminal the panel asked to close is hidden at
+  once and filtered out until the Session roster drops it, so a stale roster
+  frame cannot recreate the disposed terminal view (which would render the
+  pane's `missingTerminal` fallback with its full-width New terminal button).
   Layout is not persisted: terminals are Host-owned and reopen from the roster.
 - **Seats** — the panel occupies the root-scoped `shell.bottom` seat (free in
   the default profile), so it stays mounted across session switches; the

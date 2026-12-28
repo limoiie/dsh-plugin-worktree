@@ -174,18 +174,32 @@ server, a watcher — that means browsing every session to find and restart it.
 The terminal panel fixes that by grouping terminals by **checkout** (worktree
 or main) instead.
 
-- **Scope** — the panel shows the terminals of every session in the current
-  checkout: a worktree, or the main checkout as a scope of its own. Switching
-  to a session in another checkout shows that checkout's terminals.
+- **Scope** — each terminal belongs to the checkout it was launched in: DSH
+  records the terminal's initial working directory, and entering or leaving a
+  worktree later does not change it. The panel shows the checkout the on-screen
+  Session currently works in (its live working directory), and lists the
+  terminals whose own launch directory is that checkout — so a shell started
+  in a worktree stays in that worktree's panel even after its owning Session
+  runs `exit_worktree`, and terminals started in the main checkout do not
+  follow it into a worktree. A Session that entered a worktree and one created
+  in it share the same panel once both work there. Switching to a Session in
+  another checkout shows that checkout's terminals.
 - **Toggle** — a terminal icon in the session header, last among the
   utilities, right beside the right-sidebar toggle. The shortcut is
   `⌘/Ctrl+Shift+\``. The panel's open state and height persist across reloads.
 - **Tabs** — one tab per terminal, labelled with its owning session and name.
   Double-click a tab to rename it; `×` or `Delete` closes the terminal and ends
-  its process, exactly as closing the sidebar tab does. Exited shells stay
-  with their exit code until closed.
-- **New terminal** — `+` starts a shell in the worktree directory, owned by
-  the session on screen; the chevron picks another installed shell.
+  its process, exactly as closing the sidebar tab does. The tab leaves
+  immediately and stays hidden while the Host roster catches up. Exited shells
+  stay with their exit code until closed.
+- **Empty panel** — with no terminals left in the checkout, the panel shows
+  “No terminals in this worktree yet.” directly, with the new-terminal, shell
+  and close controls above it; closing a split pane's last tab merges that
+  pane without flashing its add button.
+- **New terminal** — `+` starts a shell in the checkout the on-screen Session
+  currently works in — the same live working directory DSH uses for its own
+  terminal creation — owned by that session, and the new terminal is scoped
+  to that checkout from then on; the chevron picks another installed shell.
 - **Docking** — the panel is a DSH docking surface (the same kit as the
   right sidebar): each pane has its own tab strip, a tab drags to a pane's
   edge to split (or onto another pane to move), dividers drag, and a chip's
