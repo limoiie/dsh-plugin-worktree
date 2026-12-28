@@ -188,6 +188,12 @@ or main) instead.
   utilities, right beside the right-sidebar toggle. The Desktop shortcut is
   `` Ctrl+Shift+` `` on macOS, Windows and Linux.
   The panel's open state and height persist across reloads.
+- **Panel keys** — while focus is inside the terminal panel, `` Mod+\ `` splits
+  the focused pane, `` Mod+N `` opens a new terminal, `` Mod+W `` closes the
+  active tab, and `Ctrl+H` / `Ctrl+L` move focus to the previous / next split
+  (left / right in a horizontal layout). `Mod` is Command on macOS and Control
+  elsewhere. These overrides are panel-local: outside the panel DSH's own
+  `Mod+N`, `Mod+W` and `Mod+\` shortcuts keep their normal meanings.
 - **Tabs** — one tab per terminal, labelled with its owning session and name.
   Double-click a tab to rename it; `×` or `Delete` closes the terminal and ends
   its process, exactly as closing the sidebar tab does. The tab leaves

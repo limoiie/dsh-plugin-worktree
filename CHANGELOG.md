@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   toggle counts the checkout's running terminals (hidden at zero). The client `inject`
   list gains the terminal controller, gateway, shortcut, theme and session
   packages.
+- Panel-local terminal shortcuts: while the terminal panel has focus,
+  `` Mod+\ `` splits the focused pane, `` Mod+N `` opens a new terminal,
+  `` Mod+W `` closes the active tab, and `Ctrl+H` / `Ctrl+L` move focus to the
+  previous / next split. `Mod` is Command on macOS and Control elsewhere.
+  DSH's global `Mod+N`, `Mod+W` and `Mod+\` keep their normal meanings outside
+  the panel.
 
 ### Changed
 

@@ -75,12 +75,13 @@ before(async () => {
             this.expanded = false;
             this.ops = [];
             this.panes = ["pane1"];
+            this.activePaneId = "pane1";
           }
           setExpanded(value) { this.expanded = value; }
           subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
           getSnapshot() {
             return {
-              state: { tabs: this.tabs, nodes: {}, panes: this.panes, expanded: this.expanded },
+              state: { tabs: this.tabs, nodes: {}, panes: this.panes, expanded: this.expanded, activePaneId: this.activePaneId },
               canSplit: Object.keys(this.tabs).length > 0,
             };
           }
@@ -98,6 +99,11 @@ before(async () => {
             this.emit();
           }
           focusTab(id) { this.ops.push(["focus", id]); }
+          focusPane(id) {
+            this.ops.push(["focusPane", id]);
+            this.activePaneId = id;
+            this.emit();
+          }
           splitPane(paneId) {
             this.ops.push(["split", paneId]);
             this.panes.push("pane" + (this.panes.length + 1));
@@ -899,6 +905,7 @@ function makeClientContext(overrides = {}) {
         shortcuts.push(command);
         return () => {};
       },
+      ...(overrides.shortcuts ?? {}),
     },
   };
 
@@ -960,6 +967,98 @@ test("apply binds a live Backquote chord to the terminal panel on desktop", () =
   assert.deepEqual(shortcut.defaults["desktop:macos"], { code: "Backquote", modifiers: ["control", "shift"] });
   assert.deepEqual(shortcut.defaults["desktop:windows"], { code: "Backquote", modifiers: ["primary", "shift"] });
   assert.deepEqual(shortcut.defaults["desktop:linux"], { code: "Backquote", modifiers: ["primary", "shift"] });
+});
+
+test("panel shortcuts map Mod+\\, Mod+N, Mod+W and Ctrl+H/L", () => {
+  const gesture = (code, modifiers = {}) => ({
+    code, control: false, alt: false, shift: false, meta: false, ...modifiers,
+  });
+
+  assert.equal(client.__test.panelShortcutAction(gesture("Backslash", { meta: true }), "macos"), "split");
+  assert.equal(client.__test.panelShortcutAction(gesture("KeyN", { meta: true }), "macos"), "newTerminal");
+  assert.equal(client.__test.panelShortcutAction(gesture("KeyW", { meta: true }), "macos"), "closeTab");
+  assert.equal(client.__test.panelShortcutAction(gesture("KeyH", { control: true }), "macos"), "focusLeft");
+  assert.equal(client.__test.panelShortcutAction(gesture("KeyL", { control: true }), "macos"), "focusRight");
+  assert.equal(client.__test.panelShortcutAction(gesture("Backslash", { control: true }), "windows"), "split");
+  assert.equal(client.__test.panelShortcutAction(gesture("KeyN", { control: true }), "linux"), "newTerminal");
+  assert.equal(client.__test.panelShortcutAction(gesture("KeyW", { control: true }), "windows"), "closeTab");
+  assert.equal(client.__test.panelShortcutAction(gesture("KeyN", { control: true }), "macos"), undefined);
+  assert.equal(client.__test.panelShortcutAction(gesture("KeyH", { meta: true }), "macos"), undefined);
+  assert.equal(client.__test.panelShortcutAction(gesture("Backslash", { meta: true, shift: true }), "macos"), undefined);
+});
+
+test("panel shortcuts intercept only while the terminal panel has focus", () => {
+  const delegated = [];
+  const registry = {
+    dispatch(gesture, context, consume) {
+      delegated.push(gesture.code);
+      return { status: "pass" };
+    },
+  };
+  const listeners = [];
+  const { ctx, registrations } = makeClientContext({
+    shortcuts: {
+      platform: "macos",
+      runtime: "desktop",
+      registry,
+    },
+  });
+  ctx.sessions = { list: { getSnapshot: () => ({ byId: {}, current: undefined }) } };
+
+  const previousWindow = globalThis.window;
+  globalThis.window = {
+    addEventListener(type, listener, capture) {
+      if (type === "keydown" && capture === true) listeners.push(listener);
+    },
+    removeEventListener() {},
+  };
+  try {
+    client.apply(ctx);
+    const panelFace = registrations.find(({ options }) => options.name === "shell.bottom").options.inject();
+    panelFace.actions.toggle();
+
+    const target = {
+      closest: (selector) => selector === '[data-worktree-terminals="open"]' ? {} : selector === ".xterm" ? {} : null,
+    };
+    const outside = { closest: () => null };
+    const gesture = (code, modifiers = {}) => ({
+      code, control: false, alt: false, shift: false, meta: false, repeat: false, composing: false, defaultPrevented: false, ...modifiers,
+    });
+    const context = (element) => ({ target: element, region: "terminal", modal: null });
+
+    let consumed = 0;
+    const split = registry.dispatch(
+      gesture("Backslash", { meta: true }), context(target), () => { consumed += 1; }
+    );
+    assert.equal(split.status, "handled");
+    assert.equal(split.commandId, "worktree.terminals.split");
+    assert.equal(consumed, 1);
+    assert.deepEqual(panelFace.dock.ops[0], ["split", "pane1"]);
+    assert.equal(delegated.length, 0);
+
+    const outsideSplit = registry.dispatch(
+      gesture("Backslash", { meta: true }), context(outside), () => { consumed += 1; }
+    );
+    assert.equal(outsideSplit.status, "pass");
+    assert.deepEqual(delegated, ["Backslash"]);
+    assert.equal(consumed, 1);
+
+    // Control+H/L are captured before xterm can consume them as input.
+    assert.equal(listeners.length, 1);
+    panelFace.dock.focusPane("pane2");
+    let prevented = 0;
+    listeners[0]({
+      code: "KeyH", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false,
+      repeat: false, isComposing: false, keyCode: 72, defaultPrevented: false, target,
+      preventDefault() { prevented += 1; },
+      stopPropagation() {},
+    });
+    assert.equal(panelFace.dock.activePaneId, "pane1");
+    assert.equal(prevented, 1);
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
 });
 
 test("apply decorates the workspace snapshot through the 0.2 list source", () => {
