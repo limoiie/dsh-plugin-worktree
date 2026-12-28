@@ -10,12 +10,29 @@ lib/
   worktree.js    # pure git-worktree helpers
   init.js        # optional worktree init-command runner (bash login shell)
   client.js      # browser half (single-file dsh client bundle)
+  client.xterm.js  # lazy xterm.js chunk for the worktree terminal panel (generated)
   client.d.ts    # browser/client type declarations
   index.d.ts     # host type declarations
+src/xterm-entry.js  # entry bundled into lib/client.xterm.js
+scripts/build-xterm.mjs  # esbuild wrapper that emits the loader chunk format
 cordis.patch.yml # bundle patch row installed by dsh
 docs/            # user + maintainer documentation
 tests/           # node:test test suite
 ```
+
+## Building the xterm chunk
+
+The terminal panel needs xterm.js, which DSH bundles privately inside its own
+terminal plugin. The plugin ships its own copy as a lazy, package-local chunk
+in the module loader's format. Rebuild it after changing `src/xterm-entry.js`
+or bumping `@xterm/xterm` / `@xterm/addon-fit`:
+
+```bash
+npm run build:xterm
+```
+
+Commit the generated `lib/client.xterm.js`; there is no build step at install
+time. `npm test` syntax-checks both files.
 
 ## Local linked install
 

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Worktree terminal panel. A terminal toggle in the session header (last of
+  the utilities, beside the right-sidebar toggle; `⌘+⌥+\`` on macOS (`Ctrl+Shift+\`` elsewhere)`) opens a
+  bottom panel listing the terminals of every session in the current checkout
+  — a worktree or the main checkout — so a program started from one session
+  stays visible from its siblings. Tabs show the owning session, rename in place and close with
+  their process; `+` starts a shell in the worktree directory. The panel is
+  client-only: it lists terminals through `ctx.webTerminals.watch`, renders
+  them with `ctx.webTerminals.view`, and holds every running scoped terminal
+  through `remote.terminal.retain`. xterm.js ships in a new lazy chunk,
+  `lib/client.xterm.js`, built by `npm run build:xterm`. The panel is a DSH
+  docking surface (dockkit): per-pane tab strips, drag-to-edge splits, tab
+  moves and divider drags, with chip close ending the terminal. The header
+  toggle counts the checkout's running terminals (hidden at zero). The client `inject`
+  list gains the terminal controller, gateway, shortcut, theme and session
+  packages.
+
 ### Changed
 
 - `engines.dsh` widened from `^0.3.0-rc.1` to `^0.4.0-rc.1` so the plugin loads

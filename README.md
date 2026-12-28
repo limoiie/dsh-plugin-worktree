@@ -14,6 +14,7 @@ delete worktree-backed sessions without leaving the browser.
 - **Optional initialization hook** — set `initCommand` to run a repository setup command (install dependencies, copy env files, ...) inside each new worktree after git creates it and before the new session opens.
 - **Native sidebar display** — worktree workspaces are normal workspaces, so dsh's own sidebar shows them (nested under their repository in the workspace-tree view). The plugin does not rewrite their titles.
 - **Delete dialog** — deleting a worktree workspace asks whether to also remove the git worktree directory and its `dsh/<name>` branch, or keep them on disk.
+- **Worktree terminal panel** — a terminal panel shared by every session of one worktree. A terminal icon in the session header (just left of the right-sidebar toggle, or `⌘+⌥+\`` on macOS (`Ctrl+Shift+\`` elsewhere)`) opens a bottom panel that lists the terminals of **all** sessions in the current checkout — a worktree or the main checkout — so a dev server started from one session stays visible from its siblings. New terminals start in the worktree directory; tabs show the owning session, can be renamed in place (double-click), and close with their process. See [Worktree terminal panel](#worktree-terminal-panel).
 
 ## Requirements
 
@@ -165,6 +166,45 @@ checkouts created directly with `git worktree add` are not initialized.
 
 See [Architecture](docs/architecture.md) for implementation details.
 
+## Worktree terminal panel
+
+DSH's right sidebar is per session: a terminal opened in one session is
+invisible from its siblings. When you run a program per worktree — a dev
+server, a watcher — that means browsing every session to find and restart it.
+The terminal panel fixes that by grouping terminals by **checkout** (worktree
+or main) instead.
+
+- **Scope** — the panel shows the terminals of every session in the current
+  checkout: a worktree, or the main checkout as a scope of its own. Switching
+  to a session in another checkout shows that checkout's terminals.
+- **Toggle** — a terminal icon in the session header, last among the
+  utilities, right beside the right-sidebar toggle. The shortcut is
+  `⌘/Ctrl+Shift+\``. The panel's open state and height persist across reloads.
+- **Tabs** — one tab per terminal, labelled with its owning session and name.
+  Double-click a tab to rename it; `×` or `Delete` closes the terminal and ends
+  its process, exactly as closing the sidebar tab does. Exited shells stay
+  with their exit code until closed.
+- **New terminal** — `+` starts a shell in the worktree directory, owned by
+  the session on screen; the chevron picks another installed shell.
+- **Docking** — the panel is a DSH docking surface (the same kit as the
+  right sidebar): each pane has its own tab strip, a tab drags to a pane's
+  edge to split (or onto another pane to move), dividers drag, and a chip's
+  close control closes the terminal. The strip's `+` opens a terminal in that
+  pane; the surface-wide controls at the far end are new-with-shell and close.
+  The toggle in the session header counts the checkout's running terminals
+  and shows no count at zero.
+- **Shared processes** — terminals stay owned by their session on the host, so
+  the sidebar's own terminal tabs of that session show the same processes,
+  and agent terminals (if the terminal bundle is on) appear with their Agent
+  badge and hand-back action.
+- **Holds** — while the panel is open, every running terminal of the scope is
+  held for this window, so DSH's two-hour idle reclamation does not reclaim it.
+
+The panel is a browser-side addition: it lists terminals through DSH's
+terminal controller (`webTerminals.watch`) and renders them with the same
+model the sidebar uses (`webTerminals.view`). Processes live as long as the
+DSH host; they do not survive a host restart or the disposal of their session.
+
 ## Safety
 
 - Worktree names are validated to prevent path traversal and invalid git names.
@@ -230,6 +270,14 @@ This plugin covers the human side and coexists with it:
 ```bash
 npm install
 npm test
+```
+
+The terminal panel ships its own copy of xterm.js in the lazy chunk
+`lib/client.xterm.js` (DSH bundles its copy privately). Rebuild it after
+changing `src/xterm-entry.js`:
+
+```bash
+npm run build:xterm
 ```
 
 See [Development](docs/development.md) for the full local setup.

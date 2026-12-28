@@ -63,6 +63,49 @@ before(async () => {
         };
       case "@deepseek-ai/dsh-client-ui-primitives":
         return primitives;
+      case "@deepseek-ai/dsh-client-ui-dockkit/client": {
+        // A minimal DockController: records the intents the panel drives and mirrors tabs.
+        class FakeDock {
+          constructor() {
+            this.tabs = {};
+            this.listeners = new Set();
+            this.expanded = false;
+            this.ops = [];
+            this.panes = ["pane1"];
+          }
+          setExpanded(value) { this.expanded = value; }
+          subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
+          getSnapshot() {
+            return { state: { tabs: this.tabs, nodes: {}, expanded: this.expanded }, canSplit: Object.keys(this.tabs).length > 0 };
+          }
+          emit() { for (const listener of this.listeners) listener(); }
+          openContent(input) {
+            const id = "tab" + (Object.keys(this.tabs).length + 1);
+            this.tabs[id] = { id, ...input, paneId: input.paneId ?? "pane1" };
+            this.ops.push(["open", input.contentId, input.paneId]);
+            this.emit();
+            return id;
+          }
+          closeTab(id) {
+            this.ops.push(["close", this.tabs[id]?.contentId]);
+            delete this.tabs[id];
+            this.emit();
+          }
+          focusTab(id) { this.ops.push(["focus", id]); }
+          splitPane(paneId) {
+            this.ops.push(["split", paneId]);
+            this.panes.push("pane" + (this.panes.length + 1));
+            this.emit();
+          }
+        }
+        const paneOf = (state, id) => ({ kind: "pane", id, tabs: Object.values(state.tabs).filter((tab) => tab.paneId === id).map((tab) => tab.id) });
+        return {
+          DockController: FakeDock, DockSurface: () => null,
+          getNode: paneOf, findTabPane: (state, id) => state.tabs[id]?.paneId,
+          dockPaneIds: (state) => [...new Set(Object.values(state.tabs).map((tab) => tab.paneId))],
+          planSettle: () => [],
+        };
+      }
       default:
         throw new Error(`Unexpected require in client bundle: ${spec}`);
     }
@@ -71,7 +114,217 @@ before(async () => {
   client = factory(requireStub);
   assert.ok(client.__test, "client bundle should expose __test helpers");
   assert.equal(typeof client.apply, "function");
-  assert.deepEqual(client.inject, ["slots", "workspaces", "connection", "locale", "uiWorkspace"]);
+  assert.deepEqual(client.inject, [
+    "slots",
+    "workspaces",
+    "connection",
+    "locale",
+    "uiWorkspace",
+    "webTerminals",
+    "remote",
+    "shortcuts",
+    "sessions",
+  ]);
+});
+
+const workspaces = {
+  items: [
+    { workspaceId: "root", title: "Repo", path: "/repo", worktree: false, sessionIds: ["s-main"] },
+    { workspaceId: "wt-a", path: "/repo/.dsh/worktrees/feat-a", worktree: true, worktreeName: "feat-a", sessionIds: ["s-1", "s-2"] },
+  ],
+};
+const sessions = {
+  byId: {
+    "s-main": { id: "s-main", cwd: "/repo", displayTitle: "Main" },
+    "s-1": { id: "s-1", cwd: "/repo/.dsh/worktrees/feat-a", displayTitle: "Feature A" },
+    "s-2": { id: "s-2", cwd: "/repo/.dsh/worktrees/feat-a/", displayTitle: "  " },
+    "s-forge": { id: "s-forge", cwd: "/repo", displayTitle: "Forge", projectionValues: { sessionWorktree: { path: "/repo/.dsh/worktrees/forge" } } },
+    "s-blank": { id: "s-blank", displayTitle: "Blank" },
+    "s-plain": { id: "s-plain", displayTitle: "Plain", cwd: "/elsewhere/project" },
+  },
+};
+
+test("worktreeKeyOf keys a Session by its workspace, its recorded path, or its working directory", () => {
+  const { worktreeKeyOf } = client.__test;
+
+  assert.deepEqual(worktreeKeyOf("s-1", sessions, workspaces), {
+    key: "workspace:wt-a", label: "feat-a", path: "/repo/.dsh/worktrees/feat-a",
+  });
+  // Trailing-slash cwd still matches the workspace path.
+  assert.equal(worktreeKeyOf("s-2", sessions, workspaces)?.key, "workspace:wt-a");
+  // The main checkout is a scope of its own, keyed by its workspace and named after it.
+  assert.deepEqual(worktreeKeyOf("s-main", sessions, workspaces), { key: "workspace:root", label: "Repo", path: "/repo" });
+  assert.deepEqual(worktreeKeyOf("s-forge", sessions, workspaces), {
+    key: "path:/repo/.dsh/worktrees/forge", label: "forge", path: "/repo/.dsh/worktrees/forge",
+  });
+  // A Session without a workspace falls back to its working directory; one without either has no scope.
+  assert.deepEqual(worktreeKeyOf("s-plain", sessions, workspaces), { key: "path:/elsewhere/project", label: "project", path: "/elsewhere/project" });
+  assert.equal(worktreeKeyOf("s-blank", sessions, workspaces), null);
+  assert.equal(worktreeKeyOf(undefined, sessions, workspaces), null);
+  assert.equal(worktreeKeyOf("s-1", undefined, undefined), null);
+});
+
+test("scopeSessionIds lists every Session of the worktree, sorted by list order", () => {
+  const { scopeSessionIds, worktreeKeyOf } = client.__test;
+  const scope = worktreeKeyOf("s-1", sessions, workspaces);
+
+  assert.deepEqual(scopeSessionIds(scope, sessions, workspaces), ["s-1", "s-2"]);
+  assert.deepEqual(scopeSessionIds(null, sessions, workspaces), []);
+});
+
+test("rosterEntries flattens rosters and keeps the panel's own view keys", () => {
+  const { rosterEntries } = client.__test;
+  const lists = new Map([
+    ["s-2", [{ id: "t-b", title: "zsh", state: "running" }]],
+    ["s-1", [{ id: "t-a", title: "dev server", state: "running" }, { id: null }]],
+  ]);
+  const own = new Map([
+    ["s-2::t-b", { sessionId: "s-2", id: "t-b", key: "panel:new-1", contentId: "worktree-panel:new-1" }],
+    ["s-1::t-new", { sessionId: "s-1", id: "t-new", key: "panel:new-2", contentId: "worktree-panel:new-2" }],
+  ]);
+
+  const entries = rosterEntries(["s-1", "s-2", "s-1"], lists, own, sessions);
+
+  // Sessions sort by display title; "Feature A" precedes the id fallback of an untitled Session.
+  // Listed rosters come first; a created terminal still awaiting its roster is appended.
+  assert.deepEqual(entries.map((entry) => [entry.sessionId, entry.id]), [["s-1", "t-a"], ["s-2", "t-b"], ["s-1", "t-new"]]);
+  assert.equal(entries[1].key, "panel:new-1", "a created tab keeps the key its view was minted under");
+  assert.equal(entries[0].key, "panel:wt:t-a", "a listed terminal is recovered by its identity");
+  assert.equal(entries[0].contentId, "wt:t-a");
+  assert.equal(entries[1].sessionTitle, "s-2", "a Session without a title falls back to its id");
+  assert.equal(entries[0].sessionTitle, "Feature A");
+  assert.equal(entries[2].info, undefined);
+  // A created tab of a Session outside the scope is not listed.
+  assert.deepEqual(rosterEntries(["s-1"], lists, own, sessions).map((entry) => entry.id), ["t-a", "t-new"]);
+});
+
+test("the toggle counts running terminals of the scope and shows nothing at zero", () => {
+  const { WorktreeTerminalsToggle } = client.__test;
+  const render = (entries) => WorktreeTerminalsToggle({
+    sessionId: "s-1",
+    useSessions: (select) => select(sessions),
+    useWorkspaces: (select) => select(workspaces),
+    useUi: (select) => select({ open: false }),
+    useTabs: (select) => select({ entries }),
+    useShortcuts: () => undefined,
+    t: (key) => key,
+    actions: { toggle() {} },
+  });
+  const countOf = (element) => {
+    const search = (node, seen = new Set()) => {
+      if (node === null || typeof node !== "object" || seen.has(node)) return undefined;
+      seen.add(node);
+      if (node.kind === "jsx" && node.args?.[1]?.className === "dshwt-count") return node.args[1].children;
+      for (const value of Array.isArray(node) ? node : Object.values(node)) {
+        if (typeof value === "symbol" || typeof value === "function") continue;
+        const found = search(value, seen);
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    };
+    return search(element);
+  };
+  const running = { rosterKey: "s-1::t", sessionId: "s-1", id: "t", key: "panel:wt:t", contentId: "wt:t", info: { state: "running" }, sessionTitle: "Feature A" };
+  const exited = { ...running, rosterKey: "s-1::x", id: "x", info: { state: "exited" } };
+  const creating = { ...running, rosterKey: "s-1::n", id: "n", info: undefined };
+  assert.equal(countOf(render([running, exited, creating])), "2", "running and creating terminals count; exited ones do not");
+  assert.equal(countOf(render([exited])), undefined, "no count at zero");
+  assert.equal(countOf(render([])), undefined);
+});
+
+test("terminalTitleOf prefers a renamed title and falls back to the shell", () => {
+  const { terminalTitleOf } = client.__test;
+
+  assert.equal(terminalTitleOf({ info: { title: " dev " } }, "zsh"), "dev");
+  assert.equal(terminalTitleOf({ info: { title: "  " } }, "zsh"), "zsh");
+  assert.equal(terminalTitleOf(undefined, "zsh"), "zsh");
+});
+
+test("the panel controller scopes rosters, keeps own tabs and toggles persisted state", () => {
+  const { createTerminalPanelController } = client.__test;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, value),
+  };
+  const watched = [];
+  const rosterListeners = new Map();
+  const views = new Map();
+  const webTerminals = {
+    watch(sessionId, listener) {
+      rosterListeners.set(sessionId, listener);
+      watched.push(sessionId);
+      listener([{ id: `t-${sessionId}`, title: "zsh", state: "running" }]);
+      return () => watched.splice(watched.indexOf(sessionId), 1);
+    },
+    view(sessionId, key, contentId, id) {
+      const model = views.get(key) ?? {
+        id: id ?? `new-${key}`, state: { subscribe: () => () => {}, getSnapshot: () => ({}) }, dispose() {},
+        rename() {}, mount() { return () => {}; },
+      };
+      views.set(key, model);
+      return model;
+    },
+    close() {},
+  };
+  const streams = [];
+  const ctx = {
+    sessions: { list: { getSnapshot: () => sessions } },
+    remote: {
+      $stream: (options) => {
+        const stream = { options, dispose: async () => {}, async [Symbol.asyncIterator]() {} };
+        streams.push(stream);
+        return stream;
+      },
+      terminal: { retain: () => {} },
+    },
+  };
+
+  const controller = createTerminalPanelController(ctx, webTerminals);
+  assert.equal(controller.isOpen(), false);
+  controller.toggle();
+  assert.equal(controller.isOpen(), true);
+  assert.equal(JSON.parse(store.get("dsh.worktree.terminals.v1.open")), true);
+
+  // The scope is watched while the panel is closed too (the toggle counts its terminals), without holds.
+  controller.setScope(["s-1", "s-2"]);
+  assert.deepEqual(watched, ["s-1", "s-2"]);
+  assert.deepEqual(controller.tabs.getSnapshot().entries.map((entry) => entry.id), ["t-s-1", "t-s-2"]);
+  assert.equal(controller.runningCount(), 2);
+  assert.equal(streams.length, 0);
+  // Every running terminal of the scope is held against idle reclamation only while the panel shows.
+  controller.setScope(["s-1", "s-2"], true);
+  assert.equal(streams.length, 2);
+  controller.setScope(["s-1", "s-2"], false);
+  assert.equal(streams.length, 2, "releasing goes through the stream disposers, not new streams");
+  controller.setScope(["s-1", "s-2"], true);
+
+  controller.createTerminal("s-1", "/bin/zsh");
+  const own = controller.tabs.getSnapshot().entries.find((entry) => entry.key.startsWith("panel:worktree-panel:new-"));
+  assert.ok(own, "a created terminal is listed before its roster arrives");
+  assert.equal(controller.isActive(own.rosterKey), true);
+
+  // The roster mirrors into the docking tree; a created terminal is revealed in its pane.
+  const dock = controller.dock;
+  assert.deepEqual(dock.ops.slice(0, 2), [["open", "s-1::t-s-1", undefined], ["open", "s-2::t-s-2", undefined]], "listed terminals open as background tabs");
+  const docked = Object.values(dock.getSnapshot().state.tabs).map((tab) => tab.contentId);
+  assert.ok(docked.includes("s-1::t-s-1") && docked.includes("s-2::t-s-2"), "every listed terminal has a tab");
+  assert.equal(docked.length, 3, "the terminal the panel created earlier has one too");
+  assert.ok(!docked.some((key) => key.startsWith("guide:")), "no guide tabs are seeded");
+  controller.createTerminal("s-2", undefined, "pane2");
+  assert.deepEqual(dock.ops.at(-1), ["open", controller.tabs.getSnapshot().entries.at(-1).rosterKey, "pane2"]);
+  controller.closeTerminal({ rosterKey: "s-1::t-s-1", sessionId: "s-1", key: "panel:wt:t-s-1", contentId: "wt:t-s-1", id: "t-s-1" });
+  assert.ok(!dock.ops.some((op) => op[0] === "close"), "the tab waits for the Host to confirm the close");
+  rosterListeners.get("s-1")([]); // the Host's roster frame without the closed terminal
+  assert.deepEqual(dock.ops.at(-1), ["close", "s-1::t-s-1"], "a closed terminal leaves the docking tree");
+
+  assert.equal(controller.runningCount(), 3, "a terminal the panel is creating counts until its state is known");
+  controller.setScope([]);
+  assert.equal(watched.length, 0);
+  assert.equal(controller.runningCount(), 0);
+  assert.deepEqual(controller.tabs.getSnapshot().entries, []);
+  controller.dispose();
+  delete globalThis.localStorage;
 });
 
 test("pathBasename handles separators and trailing slashes", () => {
@@ -377,8 +630,12 @@ test("apply registers the hero picker against dsh 0.2 slot options", () => {
 
   client.apply(ctx);
 
-  assert.deepEqual(injectedKeys, ["conversation.hero.workspace"]);
-  assert.equal(registrations.length, 1);
+  assert.deepEqual(injectedKeys, [
+    "conversation.hero.workspace",
+    "shell.bottom",
+    "conversation.session.header.utilities",
+  ]);
+  assert.equal(registrations.length, 3);
 
   const [{ options, component }] = registrations;
   assert.equal(options.name, "conversation.hero.workspace");
@@ -386,6 +643,21 @@ test("apply registers the hero picker against dsh 0.2 slot options", () => {
   assert.equal(options.locale, "worktree");
   assert.equal(typeof options.inject, "function");
   assert.equal(typeof component, "function");
+
+  // The terminal panel owns the bottom seat; its toggle is the last header utility.
+  const [panel, toggle] = registrations.slice(1);
+  assert.equal(panel.options.name, "shell.bottom");
+  assert.equal(typeof panel.component, "function");
+  const panelFace = panel.options.inject();
+  assert.deepEqual(Object.keys(panelFace.hooks).sort(), ["layout", "shortcuts", "tabs", "ui", "workspaces"]);
+  assert.deepEqual(Object.keys(panelFace.actions).sort(), ["closeTerminal", "createTerminal", "setActive", "setHeight", "setScope", "settle", "splitPane", "toggle", "touchPane"]);
+  assert.equal(typeof panelFace.dock.getSnapshot, "function", "the panel embeds the docking controller");
+  assert.equal(typeof panelFace.view, "function");
+  assert.equal(typeof panelFace.actions.createTerminal, "function");
+  assert.equal(toggle.options.name, "conversation.session.header.utilities");
+  assert.equal(toggle.options.id, "worktree-terminals", "list slots require a cell id");
+  assert.equal(toggle.options.order, 100);
+  assert.equal(typeof toggle.options.inject().actions.toggle, "function");
 
   assert.equal(dictionaries.length, 1);
   assert.equal(dictionaries[0].ns, "worktree");

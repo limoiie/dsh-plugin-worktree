@@ -20,6 +20,7 @@
     "lib/index.js",
     "lib/index.d.ts",
     "lib/client.js",
+    "lib/client.xterm.js",
     "lib/client.d.ts",
     "lib/worktree.js",
     "lib/init.js",
@@ -59,25 +60,36 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-workspace",
-        "@deepseek-ai/dsh-api-workspace-controller"
+        "@deepseek-ai/dsh-client-ui-theme",
+        "@deepseek-ai/dsh-client-shortcuts",
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-api-terminal-controller",
+        "@deepseek-ai/dsh-api-gateway",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-dockkit"
       ],
       "platform": "web"
     }
   },
   "scripts": {
+    "build:xterm": "node scripts/build-xterm.mjs",
+    "pretest": "node --check lib/client.js && node --check lib/client.xterm.js",
     "test": "node --test tests/*.test.js"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.0",
-    "@deepseek-ai/dsh-typert-protocol": "^0.3.0-rc.1",
     "@deepseek-ai/dsh-client-ui-primitives": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-typert-protocol": "^0.3.0-rc.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.2.0",
-    "@deepseek-ai/dsh-typert-protocol": "^0.3.0-rc.1",
     "@deepseek-ai/dsh-client-ui-primitives": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-typert-protocol": "^0.3.0-rc.1",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "esbuild": "0.28.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

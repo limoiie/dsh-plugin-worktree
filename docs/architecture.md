@@ -215,6 +215,49 @@ abdicated, and the sidebar stayed empty until reload. Titles therefore stay
 native; the sidebar still recognizes worktrees by their path, while the hero
 selector uses the git probe described above.
 
+### Worktree terminal panel
+
+DSH's right sidebar owns one docking surface per session and its terminal
+controller owns every terminal per session, so a terminal is only visible from
+the session that opened it. The panel groups terminals by worktree instead,
+without touching the host:
+
+- **Scope key** — `worktreeKeyOf(sessionId)` resolves the Session's workspace:
+  a worktree Workspace (the one this plugin registers, see
+  `decorateWorkspaceSnapshot`) is named after the worktree, a main checkout
+  after its workspace. A recorded move into the built-in forge worktree
+  outranks a workspace matched by the Session's original cwd; otherwise the
+  working directory is the key of last resort.
+- **Rosters** — while the panel is open, `createTerminalPanelController` calls
+  `ctx.webTerminals.watch(sessionId)` for every Session in the scope (one
+  shared Host stream per Session per window) and flattens the rosters into the
+  tab list (`rosterEntries`). Terminals the panel created keep their view key
+  so the model instance survives the roster's arrival.
+- **Rendering** — each tab is rendered by `ctx.webTerminals.view(...)`, the
+  same React-free `TerminalView` the sidebar uses; the xterm screen is a port
+  of the official sidebar body (`terminal.tsx` and its theme/cursor/IME
+  helpers) that loads xterm from the package-local chunk
+  `lib/client.xterm.js`, built by `scripts/build-xterm.mjs` because DSH
+  bundles its own copy privately.
+- **Docking** — the panel embeds `DockController`/`DockSurface` from
+  `@deepseek-ai/dsh-client-ui-dockkit`, the right sidebar's own kit. The roster
+  mirrors into the tab tree (`syncLayout`: a listed terminal gets a tab, a
+  tab without its terminal goes), the planner's settle pass merges a pane its
+  last tab left, and a chip close closes the terminal through the roster path.
+  Layout is not persisted: terminals are Host-owned and reopen from the roster.
+- **Seats** — the panel occupies the root-scoped `shell.bottom` seat (free in
+  the default profile), so it stays mounted across session switches; the
+  toggle registers on `conversation.session.header.utilities` with
+  `order: 100`, which places it last, beside the right-sidebar toggle in the
+  header corner. A `worktree.terminals.toggle` shortcut completes the face.
+- **Holds** — every running scoped terminal is held through
+  `remote.terminal.retain` while the panel is open, because the sidebar's own
+  `retainTabs` reconciliation releases holds that are not sidebar tabs.
+
+Closing a tab goes through `webTerminals.close`, the same path the sidebar's
+close handler uses, so the process ends and the close request is persisted for
+retry. Processes remain owned by their Session and end with it or the host.
+
 ## Built-in worktree support
 
 The desktop profile bundles `@deepseek-ai/dsh-experimental-worktree` (service
