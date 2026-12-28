@@ -192,12 +192,13 @@ or main) instead.
   its process, exactly as closing the sidebar tab does. The tab leaves
   immediately and stays hidden while the Host roster catches up. Exited shells
   stay with their exit code until closed.
-- **Empty panel** — with no terminals left in the checkout, the panel shows
-  “No terminals in this worktree yet.” inside the dock surface, keeping the
-  same-height tab strip as when tabs exist: the add-terminal control sits at
-  the strip's left end (where tabs would start), with the new-with-shell, shell
-  and close controls at the right. Closing a split pane's last tab merges that
-  pane without flashing an empty pane first.
+- **Lifecycle** — opening the panel on a checkout with no terminals creates
+  one in the on-screen Session once the checkout's terminal rosters are known.
+  Closing the panel's last terminal closes the panel; reopening it creates a
+  new terminal. While a checkout has no tabs (including while rosters load),
+  the dock surface keeps its empty root pane with the same-height tab strip
+  and the add-terminal control at its left end, and the body shows
+  “No terminals in this worktree yet.”.
 - **New terminal** — `+` starts a shell in the checkout the on-screen Session
   currently works in — the same live working directory DSH uses for its own
   terminal creation — owned by that session, and the new terminal is scoped
@@ -207,6 +208,8 @@ or main) instead.
   edge to split (or onto another pane to move), dividers drag, and a chip's
   close control closes the terminal. The strip's `+` opens a terminal in that
   pane; the surface-wide controls at the far end are new-with-shell and close.
+  Creating a split also starts a terminal in the new pane, and a split pane
+  whose last tab leaves is merged away.
   The toggle in the session header counts the checkout's running terminals
   and shows no count at zero.
 - **Shared processes** — terminals stay owned by their session on the host, so

@@ -261,15 +261,19 @@ without touching the host:
   last tab left, and a chip close closes the terminal through the roster path.
   Closing tabs and the settle pass run in one dockkit commit, so a pane emptied
   by the close never renders its empty-pane strip and add button before it
-  merges. With no terminals left in the checkout, the panel keeps the dock
-  surface's empty root pane: its `emptyPane` label is the panel's empty
-  message, and its tab strip stays the same height with the add-terminal
-  control at the left end where tabs would start (the embedder's new-terminal,
-  shell and close controls remain at the right). A terminal the panel asked to
-  close is hidden at once and filtered out until the Session roster drops it,
-  so a stale roster frame cannot recreate the disposed terminal view (which
-  would render the pane's `missingTerminal` fallback with its full-width New
-  terminal button).
+  merges. The settle pass merges every split pane whose last tab left; there
+  is no pending empty pane, because creating a split also creates a terminal
+  in the new pane. Closing the checkout's last terminal closes the panel, and
+  opening the panel while each watched Session's first roster frame has
+  arrived empty creates one in the on-screen Session. While a checkout has no
+  tabs (for example before the first roster frame), the dock surface's empty
+  root pane shows the `emptyPane` message with the same-height tab strip, the
+  add-terminal control at the left end where tabs would start and the
+  embedder's new-terminal, shell and close controls at the right. A terminal
+  the panel asked to close is hidden at once and filtered out until the
+  Session roster drops it, so a stale roster frame cannot recreate the
+  disposed terminal view (which would render the pane's `missingTerminal`
+  fallback with its full-width New terminal button).
   Layout is not persisted: terminals are Host-owned and reopen from the roster.
 - **Seats** — the panel occupies the root-scoped `shell.bottom` seat (free in
   the default profile), so it stays mounted across session switches; the

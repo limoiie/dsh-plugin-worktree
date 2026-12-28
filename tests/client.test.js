@@ -79,7 +79,10 @@ before(async () => {
           setExpanded(value) { this.expanded = value; }
           subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
           getSnapshot() {
-            return { state: { tabs: this.tabs, nodes: {}, expanded: this.expanded }, canSplit: Object.keys(this.tabs).length > 0 };
+            return {
+              state: { tabs: this.tabs, nodes: {}, panes: this.panes, expanded: this.expanded },
+              canSplit: Object.keys(this.tabs).length > 0,
+            };
           }
           emit() { for (const listener of this.listeners) listener(); }
           openContent(input) {
@@ -99,13 +102,14 @@ before(async () => {
             this.ops.push(["split", paneId]);
             this.panes.push("pane" + (this.panes.length + 1));
             this.emit();
+            return true;
           }
         }
         const paneOf = (state, id) => ({ kind: "pane", id, tabs: Object.values(state.tabs).filter((tab) => tab.paneId === id).map((tab) => tab.id) });
         return {
           DockController: FakeDock, DockSurface: () => null,
           getNode: paneOf, findTabPane: (state, id) => state.tabs[id]?.paneId,
-          dockPaneIds: (state) => [...new Set(Object.values(state.tabs).map((tab) => tab.paneId))],
+          dockPaneIds: (state) => state.panes ?? [...new Set(Object.values(state.tabs).map((tab) => tab.paneId))],
           planSettle: () => [],
         };
       }
@@ -520,6 +524,77 @@ test("the terminal panel groups terminals by their own launch directory, not the
   assert.ok(ids().includes(created.id), "a terminal launched in the checkout returns to its scope after a switch");
   assert.ok(ids().includes("w-here") && ids().includes("l-here"));
   assert.ok(!ids().includes("w-old") && !ids().includes("l-new"));
+
+  controller.dispose();
+  delete globalThis.localStorage;
+});
+
+test("an empty open panel creates a terminal, a split creates one, and closing the last closes the panel", () => {
+  const { createTerminalPanelController } = client.__test;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, value),
+  };
+  const checkout = "/repo";
+  const sessionState = {
+    byId: {
+      "s-1": {
+        id: "s-1", cwd: checkout, displayTitle: "Main", retainedBy: { mainView: 1 },
+        projectionValues: { workingDirectory: checkout },
+      },
+    },
+  };
+  const watched = [];
+  const webTerminals = {
+    watch(sessionId, listener) {
+      watched.push(sessionId);
+      listener([]);
+      return () => watched.splice(watched.indexOf(sessionId), 1);
+    },
+    view(sessionId, key, contentId, id) {
+      return {
+        id: id ?? `new-${key}`,
+        state: { subscribe: () => () => {}, getSnapshot: () => ({}) }, dispose() {},
+        rename() {}, mount() { return () => {}; },
+      };
+    },
+    close() {},
+  };
+  const ctx = {
+    sessions: { list: { getSnapshot: () => sessionState } },
+    remote: {
+      $stream: () => ({ options: {}, dispose: async () => {}, async [Symbol.asyncIterator]() {} }),
+      terminal: { retain: () => {} },
+    },
+  };
+  const controller = createTerminalPanelController(ctx, webTerminals);
+  controller.setScope(["s-1"], false, checkout);
+  assert.equal(controller.isOpen(), false);
+  assert.equal(controller.tabs.getSnapshot().entries.length, 0);
+
+  controller.toggle();
+  assert.equal(controller.isOpen(), true);
+  const first = controller.tabs.getSnapshot().entries[0];
+  assert.ok(first, "opening an empty panel creates a terminal");
+  assert.equal(first.cwd, checkout);
+
+  controller.splitPane("pane1");
+  assert.equal(controller.tabs.getSnapshot().entries.length, 2, "splitting creates a terminal in the new pane");
+  const dockedPanes = Object.values(controller.layout.getSnapshot().state.tabs).map((tab) => tab.paneId);
+  assert.deepEqual(dockedPanes, ["pane1", "pane2"]);
+
+  const second = controller.tabs.getSnapshot().entries[1];
+  controller.closeTerminal(first);
+  assert.equal(controller.isOpen(), true, "a remaining terminal keeps the panel open");
+  controller.closeTerminal(second);
+  assert.equal(controller.tabs.getSnapshot().entries.length, 0);
+  assert.equal(controller.isOpen(), false, "closing the last terminal closes the panel");
+
+  controller.toggle();
+  assert.equal(controller.isOpen(), true);
+  assert.equal(controller.tabs.getSnapshot().entries.length, 1, "reopening the empty panel creates a new terminal");
+  assert.equal(watched.length, 1, "one roster stream is shared while the panel reopens");
 
   controller.dispose();
   delete globalThis.localStorage;

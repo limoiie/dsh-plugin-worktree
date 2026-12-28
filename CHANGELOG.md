@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Terminal panel lifecycle now follows the checkout: opening the panel with no
+  terminals creates one in the on-screen Session; closing the last terminal
+  closes the panel; creating a split creates a terminal in the new pane; and a
+  split pane whose last tab leaves is merged away.
+
 - `engines.dsh` widened from `^0.3.0-rc.1` to `^0.4.0-rc.1` so the plugin loads
   on DeepSeek Harness `0.4.0-rc.1` and newer 0.4.x releases. The previous range
   rejected 0.4.x, so DSH refused the bundle with `incompatible-version`. The
